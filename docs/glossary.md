@@ -1,0 +1,49 @@
+# Glossary
+
+The domain language of two-step-rag-app. Code identifiers, UI labels and documentation use these terms.
+
+**Library**
+The single collection of all Documents. Every Question searches the whole Library.
+
+**Document**
+A Markdown file accepted into the Library, stored as sanitized text. Identified by its id; shown by its display title (front matter `title`, else the file name).
+_Avoid_: file (after acceptance), source
+
+**Document Status**
+Where a Document is in its life: `pending` (waiting for ingestion), `processing`, `indexed` (searchable), `failed` (with a reason the user can read).
+
+**Pending Upload**
+An uploaded file that contains `<script>` elements and waits for the user to confirm their removal. Expires after one hour. Not a Document yet.
+
+**Fingerprint**
+The SHA-256 of a Document's normalized text. Two Documents with the same Fingerprint are Duplicates.
+
+**Duplicate**
+An upload whose Fingerprint matches an existing Document. Rejected.
+
+**Chunk**
+A passage of a Document produced by heading-aware splitting, carrying its heading path. The unit of retrieval and citation.
+_Avoid_: segment, node, split
+
+**Conversation**
+A sequence of Questions and Answers. Follow-up Questions are interpreted in its context.
+_Avoid_: thread (that is the streaming transport's term), chat session
+
+**Question**
+A natural-language request from the user within a Conversation.
+_Avoid_: query (reserved for the rewritten search text)
+
+**Answer**
+The generated reply to a Question, with Citations and an Answer Status.
+
+**Citation**
+A `[n]` marker in an Answer pointing to a Chunk retrieved for that Question. A Citation whose Document was deleted is shown as a "Deleted document".
+
+**Answer Status**
+The reliability signal of an Answer: **Supported** (every Citation valid, at least one), **Unsupported** (no valid Citation), **Not found** (Abstention).
+
+**Abstention**
+The system declining to answer because no retrieved Chunk passes the retrieval cutoff, or the documents do not contain the answer. Shown as "Not found in your documents".
+
+**Job**
+A unit of background work sent through RabbitMQ to the worker, either by the api (ingest) or by the scheduler (maintenance). Executed at most once in effect, thanks to its idempotency key.
