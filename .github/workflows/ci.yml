@@ -1,0 +1,90 @@
+# CI on every push to main (ADR-0024). It runs the same checks as the pre-push hook
+# (ADR-0025) in a clean environment; it reports, it does not block.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Backend lint, typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: backend
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Ruff lint
+        run: uv run --locked ruff check --output-format=github
+      - name: Ruff format
+        run: uv run --locked ruff format --check
+      - name: Pyright (strict)
+        run: uv run --locked pyright
+      - name: Pytest (100% line and branch coverage)
+        run: uv run --locked pytest
+
+  frontend:
+    name: Frontend lint, typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Vitest (100% coverage)
+        run: npm run test
+      - name: Build
+        run: npm run build
+
+  repository:
+    name: Repository hygiene and secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - name: Install pre-commit
+        run: uv sync --locked
+      - name: File checks and gitleaks over the whole history
+        # The pre-push gate minus the backend and frontend hooks, which run in their own jobs.
+        # A new hook that is not listed here also runs in this job, so CI never drops a check.
+        env:
+          SKIP: ruff-check,ruff-format,pyright,pytest,frontend-lint,frontend-typecheck,frontend-test
+        run: uv run --locked pre-commit run --all-files --hook-stage pre-push --show-diff-on-failure

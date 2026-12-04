@@ -49,24 +49,48 @@ docker compose logs -f api worker scheduler
 docker compose down           # stop
 ```
 
-## Development _(planned)_
+## Development
+
+Requirements: [uv](https://docs.astral.sh/uv/) (it installs Python 3.13), Node.js 24 or later with npm, and git.
+
+### Setup
 
 ```bash
-# Backend
-cd backend && uv sync
-uv run pytest                                   # tests with coverage
-uv run alembic upgrade head                     # apply migrations
-uv run alembic revision --autogenerate -m "…"   # new migration
+uv sync                                # repository tooling (pre-commit)
+uv run pre-commit install              # install the pre-commit and pre-push hooks
+uv sync --directory backend            # backend environment
+npm --prefix frontend ci               # frontend dependencies
+```
 
-# Frontend
-npm --prefix frontend install
-npm --prefix frontend run dev
-npm --prefix frontend run test
-npm --prefix frontend run build
+### Backend
 
-# Quality gate (run before every push)
+```bash
+cd backend
+uv run pytest                          # tests, 100% line and branch coverage required
+uv run ruff check                      # lint
+uv run ruff format                     # format
+uv run pyright                         # type check (strict)
+```
+
+_(planned)_ `uv run alembic upgrade head` applies migrations; `uv run alembic revision --autogenerate -m "…"` creates one.
+
+### Frontend
+
+```bash
+npm --prefix frontend run dev          # development server
+npm --prefix frontend run test         # tests, 100% coverage required
+npm --prefix frontend run lint         # ESLint
+npm --prefix frontend run typecheck    # TypeScript (strict)
+npm --prefix frontend run build        # production build
+```
+
+### Quality gate
+
+```bash
 uv run pre-commit run --all-files --hook-stage pre-push
 ```
+
+The pre-commit hook runs ruff, file checks and gitleaks on staged changes. The pre-push hook runs the full deterministic suite — both linters and type checkers, both test suites with coverage, and gitleaks over the whole history — and blocks the push when anything fails. CI runs the same checks on every push to `main`.
 
 The commands for regenerating the TypeScript API client and for triggering the evaluation workflow are added in their phases.
 
