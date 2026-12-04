@@ -23,7 +23,10 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0017](0017-streaming-with-langchain-event-streaming.md) | Streaming with LangChain event streaming | accepted |
 | [0018](0018-cloudscape-design-system.md) | Cloudscape design system | accepted |
 | [0019](0019-observability-with-langsmith.md) | Observability with LangSmith | accepted |
-| [0020](0020-evaluations-with-langsmith-and-openevals.md) | Evaluations with LangSmith and openevals | accepted |
-| [0021](0021-quality-gates.md) | Quality gates | accepted |
+| [0020](0020-evaluations-with-langsmith-and-openevals.md) | Evaluations with LangSmith and openevals | superseded by ADR-0026 |
+| [0021](0021-quality-gates.md) | Quality gates | superseded by ADR-0025 |
 | [0022](0022-tooling-and-monorepo.md) | Tooling and monorepo | accepted |
-| [0023](0023-public-repository-and-trunk-based-workflow.md) | Public repository and trunk-based workflow | accepted |
+| [0023](0023-public-repository-and-trunk-based-workflow.md) | Public repository and trunk-based workflow | superseded by ADR-0024 |
+| [0024](0024-direct-pushes-to-main-with-ci-on-every-push.md) | Direct pushes to main with CI on every push | accepted |
+| [0025](0025-quality-gates-with-pre-push-as-the-blocking-gate.md) | Quality gates with pre-push as the blocking gate | accepted |
+| [0026](0026-evaluations-reported-on-main.md) | Evaluations reported on main | accepted |

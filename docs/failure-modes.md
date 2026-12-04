@@ -1,6 +1,6 @@
 # Failure-mode catalogue
 
-Every failure mode the system handles, with the test that proves it ([ADR-0021](adr/0021-quality-gates.md)). A new failure mode gets a row and a test in the same pull request. "Test" is filled in when the test lands; an empty cell means the mode is not covered yet.
+Every failure mode the system handles, with the test that proves it ([ADR-0025](adr/0025-quality-gates-with-pre-push-as-the-blocking-gate.md)). A new failure mode gets a row and a test in the same commit. "Test" is filled in when the test lands; an empty cell means the mode is not covered yet.
 
 | ID | Failure mode | Expected behaviour | Test |
 |---|---|---|---|

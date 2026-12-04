@@ -84,4 +84,4 @@ The commands for regenerating the TypeScript API client and for triggering the e
 
 ## Contributing
 
-Trunk-based development: branch from `main`, open a pull request, squash merge after the checks pass. Read the ADRs before changing an area they cover.
+Trunk-based development: commit on `main`, run the quality gate, push; CI runs on every push to `main`. Read the ADRs before changing an area they cover.
