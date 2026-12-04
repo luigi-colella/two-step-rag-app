@@ -8,12 +8,14 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
+from alembic import command
 from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import URL, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 
+from two_step_rag_app.db.migrate import alembic_config
 from two_step_rag_app.settings import DatabaseSettings
 
 POSTGRES_IMAGE = "pgvector/pgvector:pg17"
@@ -34,6 +36,22 @@ SETTINGS_VARIABLES = (
     "HEARTBEAT_FILE",
     "HEARTBEAT_INTERVAL_SECONDS",
     "HEARTBEAT_MAX_AGE_SECONDS",
+    "FORWARDED_ALLOW_IPS",
+    "RATE_LIMIT_API",
+    "RATE_LIMIT_UPLOADS",
+    "DOCUMENTS_STUCK_AFTER_SECONDS",
+)
+
+APPLICATION_TABLES = (
+    "documents",
+    "pending_uploads",
+    "chunks",
+    "upsertion_record",
+    "conversations",
+    "messages",
+    "citations",
+    "stream_events",
+    "job_runs",
 )
 
 
@@ -88,6 +106,29 @@ def empty_database(postgres: DatabaseSettings) -> Iterator[DatabaseSettings]:
     asyncio.run(_execute_autocommit(postgres.database_url, f'CREATE DATABASE "{name}"'))
     yield postgres.model_copy(update={"postgres_db": name})
     asyncio.run(_execute_autocommit(postgres.database_url, f'DROP DATABASE "{name}" WITH (FORCE)'))
+
+
+@pytest.fixture(scope="session")
+def migrated_database(postgres: DatabaseSettings) -> Iterator[DatabaseSettings]:
+    """Create one database at the latest migration for the whole session; yield its settings."""
+    name = f"test_{uuid.uuid4().hex}"
+    asyncio.run(_execute_autocommit(postgres.database_url, f'CREATE DATABASE "{name}"'))
+    database = postgres.model_copy(update={"postgres_db": name})
+    command.upgrade(alembic_config(database.database_url), "head")
+    yield database
+    asyncio.run(_execute_autocommit(postgres.database_url, f'DROP DATABASE "{name}" WITH (FORCE)'))
+
+
+@pytest.fixture
+async def database(migrated_database: DatabaseSettings) -> DatabaseSettings:
+    """Empty every application table of the migrated database; return its settings."""
+    engine = create_async_engine(migrated_database.database_url)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text(f"TRUNCATE {', '.join(APPLICATION_TABLES)} CASCADE"))
+    finally:
+        await engine.dispose()
+    return migrated_database
 
 
 @asynccontextmanager

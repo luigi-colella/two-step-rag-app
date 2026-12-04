@@ -14,6 +14,9 @@ Any Linux host with Docker Engine and the Compose plugin ([ADR-0005](adr/0005-po
 - `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect when the `postgres-data` volume is first created; changing them later requires changing the role in Postgres too.
 - The RabbitMQ user is written at every broker start from `RABBITMQ_USER` and `RABBITMQ_PASSWORD` (stored hashed). A node that imports definitions at boot creates no default user, and the committed `infra/rabbitmq/definitions.json` holds only the topology, never credentials; `infra/rabbitmq/entrypoint.sh` adds the user next to it.
 - `SITE_ADDRESS` set to a domain name makes Caddy obtain and renew a TLS certificate; ports 80 and 443 must then be reachable from the internet.
+- Rate limits are counted per client address in the api's memory ([ADR-0028](adr/0028-per-ip-rate-limits-in-the-api.md)): `RATE_LIMIT_API` for every `/api` route, `RATE_LIMIT_UPLOADS` for the routes that lead to embedding calls. They reset when the api restarts and assume a single api container.
+- The api learns the client's address from the `X-Forwarded-For` header set by Caddy, and `compose.yaml` trusts that header from any peer (`FORWARDED_ALLOW_IPS=*`). Never publish the api's port beyond `127.0.0.1` with that setting, or clients can choose the address they are counted under.
+- Caddy refuses request bodies over 6 MB on `/api`, so oversized uploads never reach the api.
 
 ## First start
 

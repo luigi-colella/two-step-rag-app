@@ -31,3 +31,4 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0025](0025-quality-gates-with-pre-push-as-the-blocking-gate.md) | Quality gates with pre-push as the blocking gate | accepted |
 | [0026](0026-evaluations-reported-on-main.md) | Evaluations reported on main | accepted |
 | [0027](0027-direct-pushes-to-main-without-a-ruleset.md) | Direct pushes to main without a ruleset | accepted |
+| [0028](0028-per-ip-rate-limits-in-the-api.md) | Per-IP rate limits in the api | accepted |

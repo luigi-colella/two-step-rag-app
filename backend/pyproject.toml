@@ -7,8 +7,12 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi>=0.165.1",
+    "limits>=5.8.0",
+    "markdown-it-py>=4.3.0",
     "pgvector>=0.5.1",
     "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
+    "pyyaml>=6.0.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.55.0",
 ]
@@ -29,6 +33,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "testcontainers[postgres]>=4.15.0",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.ruff]
@@ -79,6 +84,8 @@ addopts = [
 
 [tool.coverage.run]
 branch = true
+# SQLAlchemy's asyncio extension runs database calls in greenlets.
+concurrency = ["greenlet", "thread"]
 # A path, not the package name: Alembic loads env.py and the revisions by path.
 source = ["src/two_step_rag_app"]
 

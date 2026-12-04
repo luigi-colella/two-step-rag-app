@@ -93,6 +93,9 @@ jobs:
           curl -fsS http://localhost/ | grep -q '<div id="root">'
           curl -fsS http://localhost/documents | grep -q '<div id="root">'
           curl -fsS http://localhost/api/openapi.json | grep -q '"title":"two-step-rag-app"'
+          printf '# Smoke test\n\nUploaded by CI.\n' > smoke.md
+          curl -fsS -F file=@smoke.md http://localhost/api/documents | grep -q '"status":"pending"'
+          curl -fsS http://localhost/api/documents | grep -q '"file_name":"smoke.md"'
           docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5).read().decode())"
       - name: Show the services and their logs
         if: always()

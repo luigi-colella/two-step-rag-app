@@ -55,6 +55,22 @@ All queues are quorum queues with a delivery limit and a dead-letter queue `<que
 
 Idempotency, liveness and job freshness: [ADR-0016](adr/0016-scheduler-and-idempotent-worker-jobs.md).
 
+## Documents api
+
+Routes under `/api`, described in the OpenAPI document at `/api/openapi.json`. Refusals answer a JSON body with a `code` and a `message` written for the user.
+
+| Route | Purpose |
+|---|---|
+| `GET /documents` | Every Document with its status, newest first; `retryable` marks failed and stuck ones. |
+| `POST /documents` | Upload a file: 201 with the Document, or 202 with a Pending Upload when it has `<script>` elements. A file named like an existing Document is refused (`name_conflict`) unless `keep_both` is set. |
+| `GET /documents/{id}` | A Document with its text, front matter and the number of Answers citing it. |
+| `DELETE /documents/{id}` | Delete the Document, its Chunks and record-manager entries, and clear the excerpts of the Citations to it, in one transaction. |
+| `POST /documents/{id}/replace` | Delete the Document and upload a file in its place, in one transaction. |
+| `POST /documents/{id}/retry`, `POST /documents/retry-failed` | Queue failed (or stuck) Documents again. |
+| `POST /pending-uploads/{id}/confirm`, `DELETE /pending-uploads/{id}` | Store the Pending Upload without its scripts, or discard it. |
+
+Every request counts against per-IP rate limits ([ADR-0028](adr/0028-per-ip-rate-limits-in-the-api.md)). Each response carries an `X-Request-ID` header, also written in the api's JSON logs.
+
 ## Upload flow
 
 ```mermaid

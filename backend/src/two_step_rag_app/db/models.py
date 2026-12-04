@@ -120,7 +120,7 @@ class Document(Base):
     title: Mapped[str] = mapped_column(Text, doc="Front matter title, else the file name")
     content: Mapped[str] = mapped_column(Text, doc="Sanitized text without the front matter")
     front_matter: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    size_bytes: Mapped[int] = mapped_column(Integer)
+    size_bytes: Mapped[int] = mapped_column(Integer, doc="Size of the uploaded file")
     fingerprint: Mapped[str] = mapped_column(String(FINGERPRINT_LENGTH), unique=True)
     fingerprint_version: Mapped[int] = mapped_column(SmallInteger)
     status: Mapped[DocumentStatus] = mapped_column(
@@ -142,9 +142,17 @@ class PendingUpload(Base):
 
     __tablename__ = "pending_uploads"
 
+    __table_args__ = (CheckConstraint("size_bytes > 0", name="size_bytes_positive"),)
+
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     file_name: Mapped[str] = mapped_column(Text)
     content: Mapped[str] = mapped_column(Text, doc="Uploaded text, scripts not removed yet")
+    size_bytes: Mapped[int] = mapped_column(Integer, doc="Size of the uploaded file")
+    replaces_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        index=True,
+        doc="The Document that confirming deletes, when the upload replaces one",
+    )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = _created_at()
 

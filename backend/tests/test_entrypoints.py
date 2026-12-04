@@ -14,7 +14,7 @@ import uvicorn
 from alembic import command
 from fastapi import FastAPI
 
-from two_step_rag_app import heartbeat
+from two_step_rag_app import heartbeat, logs
 from two_step_rag_app.db.migrate import DATABASE_URL_ATTRIBUTE
 from two_step_rag_app.settings import HeartbeatSettings, SchedulerSettings, WorkerSettings
 
@@ -23,6 +23,14 @@ from two_step_rag_app.settings import HeartbeatSettings, SchedulerSettings, Work
 def service_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
     monkeypatch.setenv("RABBITMQ_PASSWORD", "mq-secret")
+
+
+@pytest.fixture(autouse=True)
+def logging_configured(monkeypatch: pytest.MonkeyPatch) -> list[None]:
+    """Record the services' logging setup instead of replacing the test run's handlers."""
+    calls: list[None] = []
+    monkeypatch.setattr(logs, "configure_logging", lambda: calls.append(None))
+    return calls
 
 
 def _run_as_main(module: str) -> None:
@@ -50,7 +58,9 @@ def test_importing_an_entry_point_starts_nothing(module: str) -> None:
     assert namespace["__name__"] == module
 
 
-def test_api_serves_the_application_on_port_8000(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_api_serves_the_application_on_port_8000(
+    monkeypatch: pytest.MonkeyPatch, logging_configured: list[None]
+) -> None:
     calls: list[dict[str, Any]] = []
 
     def fake_run(app: FastAPI, **options: Any) -> None:  # noqa: ANN401 - uvicorn's options
@@ -63,6 +73,21 @@ def test_api_serves_the_application_on_port_8000(monkeypatch: pytest.MonkeyPatch
     (call,) = calls
     assert isinstance(call["app"], FastAPI)
     assert (call["host"], call["port"]) == ("0.0.0.0", 8000)  # noqa: S104
+    assert call["log_config"] == logs.logging_config()
+    assert call["forwarded_allow_ips"] == "127.0.0.1"
+    assert logging_configured == [None]
+
+
+def test_api_trusts_forwarded_addresses_from_the_configured_peers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda _app, **options: calls.append(options))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
+
+    _run_as_main("two_step_rag_app.api")
+
+    assert calls[0]["forwarded_allow_ips"] == "*"
 
 
 @pytest.mark.parametrize(
@@ -70,7 +95,10 @@ def test_api_serves_the_application_on_port_8000(monkeypatch: pytest.MonkeyPatch
     [("worker", WorkerSettings), ("scheduler", SchedulerSettings)],
 )
 def test_background_services_run_until_stopped(
-    monkeypatch: pytest.MonkeyPatch, package: str, settings_type: type[HeartbeatSettings]
+    monkeypatch: pytest.MonkeyPatch,
+    logging_configured: list[None],
+    package: str,
+    settings_type: type[HeartbeatSettings],
 ) -> None:
     calls: list[tuple[str, HeartbeatSettings]] = []
 
@@ -84,6 +112,7 @@ def test_background_services_run_until_stopped(
     ((name, settings),) = calls
     assert name == package
     assert type(settings) is settings_type
+    assert logging_configured == [None]
 
 
 @pytest.mark.parametrize("package", ["worker", "scheduler"])
@@ -103,7 +132,7 @@ def test_healthcheck_exits_with_the_heartbeat_status(
 
 
 def test_migrate_upgrades_the_configured_database_to_head(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, logging_configured: list[None]
 ) -> None:
     calls: list[tuple[Any, str]] = []
 
@@ -119,3 +148,4 @@ def test_migrate_upgrades_the_configured_database_to_head(
     assert revision == "head"
     assert config.attributes[DATABASE_URL_ATTRIBUTE].host == "postgres"
     assert config.get_main_option("script_location") == "two_step_rag_app.db:migrations"
+    assert logging_configured == [None]

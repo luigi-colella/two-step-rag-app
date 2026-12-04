@@ -7,10 +7,11 @@ not use (the scheduler has no database access, for example). Every variable is d
 
 import tempfile
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 from urllib.parse import quote
 
-from pydantic import Field, SecretStr
+from limits import parse
+from pydantic import AfterValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -72,12 +73,33 @@ class HeartbeatSettings(_Settings):
     heartbeat_max_age_seconds: float = Field(default=60.0, gt=0)
 
 
+def _rate_limit(value: str) -> str:
+    """Accept only the notation of the `limits` library, such as `30/minute` (ADR-0028)."""
+    try:
+        parse(value)
+    except ValueError as error:
+        message = f"not a rate limit such as '30/minute': {value!r}"
+        raise ValueError(message) from error
+    return value
+
+
+type RateLimit = Annotated[str, AfterValidator(_rate_limit)]
+
+
 class ApiSettings(DatabaseSettings, BrokerSettings):
-    """The api service (`API_*`, `READINESS_*`)."""
+    """The api service (`API_*`, `READINESS_*`, `FORWARDED_ALLOW_IPS`, `RATE_LIMIT_*`, ...)."""
 
     api_host: str = "0.0.0.0"  # noqa: S104 - the api listens on every interface of its container
     api_port: int = Field(default=8000, ge=1, le=65535)
     readiness_timeout_seconds: float = Field(default=2.0, gt=0)
+    forwarded_allow_ips: str = "127.0.0.1"
+    """Peers whose `X-Forwarded-For` header gives the client address (uvicorn's setting)."""
+    rate_limit_api: RateLimit = "600/minute"
+    """Requests per client address to any `/api` route."""
+    rate_limit_uploads: RateLimit = "30/minute"
+    """Requests per client address that upload, confirm, replace or retry Documents."""
+    documents_stuck_after_seconds: float = Field(default=900.0, gt=0)
+    """Time in `pending` or `processing` after which a Document can be retried."""
 
 
 class WorkerSettings(DatabaseSettings, BrokerSettings, HeartbeatSettings):

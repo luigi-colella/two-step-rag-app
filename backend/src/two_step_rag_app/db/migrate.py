@@ -5,12 +5,11 @@ migration, then exits. Developers use the Alembic CLI with `backend/alembic.ini`
 the same script location.
 """
 
-import logging
-
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import URL
 
+from two_step_rag_app.logs import configure_logging
 from two_step_rag_app.settings import DatabaseSettings
 
 SCRIPT_LOCATION = "two_step_rag_app.db:migrations"
@@ -30,7 +29,7 @@ def alembic_config(database_url: URL | None = None) -> Config:
 
 def main() -> None:
     """Upgrade the database to the latest revision."""
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     command.upgrade(alembic_config(DatabaseSettings.from_env().database_url), "head")
 
 

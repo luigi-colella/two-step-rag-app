@@ -6,6 +6,10 @@
 	encode zstd gzip
 
 	handle /api/* {
+		# Uploads are at most 5 MB (ADR-0003); larger bodies are refused before the api.
+		request_body {
+			max_size 6MB
+		}
 		# flush_interval -1 streams server-sent events without buffering.
 		reverse_proxy api:8000 {
 			flush_interval -1

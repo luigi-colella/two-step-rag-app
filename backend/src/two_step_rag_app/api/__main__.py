@@ -3,6 +3,7 @@
 import uvicorn
 
 from two_step_rag_app.api.app import create_app
+from two_step_rag_app.logs import configure_logging, logging_config
 from two_step_rag_app.settings import ApiSettings
 
 HOST = "0.0.0.0"  # noqa: S104 - the api listens on every interface of its container
@@ -10,8 +11,16 @@ PORT = 8000
 
 
 def main() -> None:
-    """Serve the api with uvicorn until SIGTERM."""
-    uvicorn.run(create_app(ApiSettings.from_env()), host=HOST, port=PORT)
+    """Serve the api with uvicorn until SIGTERM, logging JSON."""
+    configure_logging()
+    settings = ApiSettings.from_env()
+    uvicorn.run(
+        create_app(settings),
+        host=HOST,
+        port=PORT,
+        log_config=logging_config(),
+        forwarded_allow_ips=settings.forwarded_allow_ips,
+    )
 
 
 if __name__ == "__main__":

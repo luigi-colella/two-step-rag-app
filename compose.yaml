@@ -64,6 +64,12 @@ services:
     command: ["python", "-m", "two_step_rag_app.api"]
     environment:
       <<: [*database-environment, *broker-environment]
+      # Only Caddy and the other services reach the api, and Caddy sets X-Forwarded-For to the
+      # client's address: trust it from any peer (ADR-0028).
+      FORWARDED_ALLOW_IPS: "*"
+      RATE_LIMIT_API: ${RATE_LIMIT_API:-}
+      RATE_LIMIT_UPLOADS: ${RATE_LIMIT_UPLOADS:-}
+      DOCUMENTS_STUCK_AFTER_SECONDS: ${DOCUMENTS_STUCK_AFTER_SECONDS:-}
     healthcheck:
       test:
         - CMD
