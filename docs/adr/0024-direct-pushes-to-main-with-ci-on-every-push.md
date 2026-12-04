@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0027
 date: 2026-12-04
 decision-makers: project maintainer
 ---

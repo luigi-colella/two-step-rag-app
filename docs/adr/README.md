@@ -27,6 +27,7 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0021](0021-quality-gates.md) | Quality gates | superseded by ADR-0025 |
 | [0022](0022-tooling-and-monorepo.md) | Tooling and monorepo | accepted |
 | [0023](0023-public-repository-and-trunk-based-workflow.md) | Public repository and trunk-based workflow | superseded by ADR-0024 |
-| [0024](0024-direct-pushes-to-main-with-ci-on-every-push.md) | Direct pushes to main with CI on every push | accepted |
+| [0024](0024-direct-pushes-to-main-with-ci-on-every-push.md) | Direct pushes to main with CI on every push | superseded by ADR-0027 |
 | [0025](0025-quality-gates-with-pre-push-as-the-blocking-gate.md) | Quality gates with pre-push as the blocking gate | accepted |
 | [0026](0026-evaluations-reported-on-main.md) | Evaluations reported on main | accepted |
+| [0027](0027-direct-pushes-to-main-without-a-ruleset.md) | Direct pushes to main without a ruleset | accepted |

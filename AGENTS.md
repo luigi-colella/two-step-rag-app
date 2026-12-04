@@ -38,4 +38,4 @@ The repository is public. Commit only project content: secrets stay in `.env` (i
 
 ## Git workflow
 
-Trunk-based, straight to `main`: commit on `main`, rebase on `origin/main` when it has moved, push. GitHub Actions CI runs on every push to `main`; after pushing, check the run, and fix a red run with the next push before any other change. Creating or configuring the GitHub repository, its secrets or rulesets, and publishing anything outside the repository require the maintainer's explicit confirmation.
+Trunk-based, straight to `main`: commit on `main`, rebase on `origin/main` when it has moved, push. No server-side ruleset guards `main` ([ADR-0027](docs/adr/0027-direct-pushes-to-main-without-a-ruleset.md)), so these rules hold by discipline: history stays linear (no merge commits), and `main` is never force-pushed or deleted. GitHub Actions CI runs on every push to `main`; after pushing, check the run, and fix a red run with the next push before any other change. Creating or configuring the GitHub repository, its secrets or rulesets, and publishing anything outside the repository require the maintainer's explicit confirmation.
