@@ -1,0 +1,31 @@
+# The single entrypoint of the stack (ADR-0005): serves the SPA and proxies /api to the api.
+# SITE_ADDRESS is ":80" by default (plain HTTP on every host name); set it to a domain name
+# (for example rag.example.com) and Caddy obtains and renews a TLS certificate for it.
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	handle /api/* {
+		# flush_interval -1 streams server-sent events without buffering.
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# Liveness of Caddy itself, for the Docker healthcheck; the port is not published.
+:2020 {
+	respond /healthz "ok" 200
+}

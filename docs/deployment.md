@@ -6,11 +6,29 @@
 
 Any Linux host with Docker Engine and the Compose plugin ([ADR-0005](adr/0005-portable-docker-compose-stack.md)). Postgres can be replaced by a managed PostgreSQL 17 with the pgvector extension through configuration.
 
+## Configuration
+
+`docker compose` reads `.env` next to `compose.yaml`; `.env.example` lists every variable with its default. Each service receives only the variables it needs: the scheduler, for example, gets no database credentials.
+
+- `POSTGRES_PASSWORD` and `RABBITMQ_PASSWORD` are required. Use long random values.
+- `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect when the `postgres-data` volume is first created; changing them later requires changing the role in Postgres too.
+- The RabbitMQ user is written at every broker start from `RABBITMQ_USER` and `RABBITMQ_PASSWORD` (stored hashed). A node that imports definitions at boot creates no default user, and the committed `infra/rabbitmq/definitions.json` holds only the topology, never credentials; `infra/rabbitmq/entrypoint.sh` adds the user next to it.
+- `SITE_ADDRESS` set to a domain name makes Caddy obtain and renew a TLS certificate; ports 80 and 443 must then be reachable from the internet.
+
+## First start
+
+```bash
+docker compose -f compose.yaml up -d --wait   # without the development override
+docker compose -f compose.yaml ps --all
+```
+
+`migrate` applies the Alembic migrations and exits with status 0; `api` and `worker` start only after it succeeds, so an upgrade runs its migrations before the new code. `--wait` returns when every service is healthy.
+
+Health endpoints are served by the api and not exposed through Caddy: `docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz').read().decode())"`.
+
 ## Sections to complete
 
 - Prerequisites and sizing.
-- Configuration: every variable in `.env.example`, secrets handling.
-- First start: `docker compose up -d`, migrations, health checks (`/healthz`, `/readyz`).
 - TLS with Caddy and a public domain.
 - Gemini API keys and data-use terms: content sent to Google; use a quota whose terms exclude using data to improve Google's products for confidential documents ([ADR-0006](adr/0006-gemini-models-through-langchain.md)).
 - LangSmith: enabling tracing, EU region, retention settings, optional online evaluations ([ADR-0019](adr/0019-observability-with-langsmith.md)).

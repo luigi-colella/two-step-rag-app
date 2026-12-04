@@ -63,7 +63,7 @@ repos:
         name: backend pytest (100% line and branch coverage)
         entry: uv run --directory backend --locked pytest
         language: system
-        files: ^backend/
+        files: ^(backend/|infra/rabbitmq/) # tests also check the RabbitMQ topology
         pass_filenames: false
         stages: [pre-push]
 

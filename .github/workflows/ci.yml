@@ -38,7 +38,7 @@ jobs:
         run: uv run --locked ruff format --check
       - name: Pyright (strict)
         run: uv run --locked pyright
-      - name: Pytest (100% line and branch coverage)
+      - name: Pytest (100% line and branch coverage; integration tests use testcontainers)
         run: uv run --locked pytest
 
   frontend:
@@ -67,6 +67,41 @@ jobs:
         run: npm run test
       - name: Build
         run: npm run build
+
+  stack:
+    name: Images and compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # compose.yaml alone: the configuration a server runs, without the development override.
+      COMPOSE_FILE: compose.yaml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create .env with throwaway passwords
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^RABBITMQ_PASSWORD=$/RABBITMQ_PASSWORD=$(openssl rand -hex 16)/" .env
+      - name: Build the images
+        run: docker compose build
+      - name: Start the stack and wait until every service is healthy
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Smoke test through Caddy and the api
+        run: |
+          curl -fsS http://localhost/ | grep -q '<div id="root">'
+          curl -fsS http://localhost/documents | grep -q '<div id="root">'
+          curl -fsS http://localhost/api/openapi.json | grep -q '"title":"two-step-rag-app"'
+          docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5).read().decode())"
+      - name: Show the services and their logs
+        if: always()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color
+      - name: Remove the stack and its volumes
+        if: always()
+        run: docker compose down --volumes
 
   repository:
     name: Repository hygiene and secret scan

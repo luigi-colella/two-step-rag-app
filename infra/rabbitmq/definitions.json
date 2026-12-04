@@ -1,0 +1,119 @@
+{
+  "vhosts": [
+    {
+      "name": "/",
+      "description": "two-step-rag-app jobs",
+      "default_queue_type": "quorum"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "dead-letter",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "api.documents.ingest",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "api.documents.ingest.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "scheduler.documents.reconcile",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-single-active-consumer": true
+      }
+    },
+    {
+      "name": "scheduler.documents.reconcile.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "scheduler.uploads.purge-expired",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-single-active-consumer": true
+      }
+    },
+    {
+      "name": "scheduler.uploads.purge-expired.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "dead-letter",
+      "vhost": "/",
+      "destination": "api.documents.ingest.dlq",
+      "destination_type": "queue",
+      "routing_key": "api.documents.ingest",
+      "arguments": {}
+    },
+    {
+      "source": "dead-letter",
+      "vhost": "/",
+      "destination": "scheduler.documents.reconcile.dlq",
+      "destination_type": "queue",
+      "routing_key": "scheduler.documents.reconcile",
+      "arguments": {}
+    },
+    {
+      "source": "dead-letter",
+      "vhost": "/",
+      "destination": "scheduler.uploads.purge-expired.dlq",
+      "destination_type": "queue",
+      "routing_key": "scheduler.uploads.purge-expired",
+      "arguments": {}
+    }
+  ],
+  "policies": [
+    {
+      "name": "job-queues",
+      "vhost": "/",
+      "pattern": "^(api|scheduler)\\.[a-z]+\\.[a-z-]+$",
+      "apply-to": "quorum_queues",
+      "priority": 0,
+      "definition": {
+        "dead-letter-exchange": "dead-letter",
+        "dead-letter-strategy": "at-least-once",
+        "overflow": "reject-publish",
+        "delivery-limit": 5
+      }
+    }
+  ]
+}

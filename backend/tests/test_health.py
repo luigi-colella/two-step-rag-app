@@ -1,0 +1,98 @@
+"""`/healthz` and `/readyz` report liveness and the state of each dependency."""
+
+import asyncio
+
+import httpx
+import pytest
+from conftest import serve
+from fastapi import FastAPI
+from pydantic import SecretStr
+
+from two_step_rag_app.api.app import create_app
+from two_step_rag_app.api.health import ReadinessCheck, health_router
+from two_step_rag_app.settings import ApiSettings, DatabaseSettings
+
+
+async def _ok() -> None:
+    return None
+
+
+async def _broken() -> None:
+    message = "connection refused"
+    raise ConnectionError(message)
+
+
+async def _hanging() -> None:
+    await asyncio.sleep(10)
+
+
+def _client(checks: dict[str, ReadinessCheck], timeout_seconds: float = 1) -> httpx.AsyncClient:
+    app = FastAPI()
+    app.include_router(health_router(checks, timeout_seconds=timeout_seconds))
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://api")
+
+
+async def test_healthz_reports_the_process_alive_without_checking_dependencies() -> None:
+    async with _client({"database": _broken}) as client:
+        response = await client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+async def test_readyz_is_ready_when_every_check_passes() -> None:
+    async with _client({"database": _ok, "broker": _ok}) as client:
+        response = await client.get("/readyz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "checks": {"database": "ok", "broker": "ok"}}
+
+
+async def test_readyz_is_degraded_and_names_the_failing_check(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async with _client({"database": _broken, "broker": _ok}) as client:
+        response = await client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "degraded",
+        "checks": {"database": "unavailable", "broker": "ok"},
+    }
+    assert "readiness check 'database' failed" in caplog.text
+
+
+async def test_readyz_treats_a_slow_check_as_unavailable() -> None:
+    async with _client({"database": _hanging}, timeout_seconds=0.01) as client:
+        response = await client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json()["checks"] == {"database": "unavailable"}
+
+
+def _api_settings(database: DatabaseSettings) -> ApiSettings:
+    return ApiSettings(
+        **database.model_dump(),
+        rabbitmq_password=SecretStr("unused"),
+    )
+
+
+async def test_readyz_reaches_a_real_database(postgres: DatabaseSettings) -> None:
+    async with serve(create_app(_api_settings(postgres))) as client:
+        response = await client.get("/readyz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "checks": {"database": "ok"}}
+
+
+async def test_api_documentation_is_served_under_the_api_prefix(
+    postgres: DatabaseSettings,
+) -> None:
+    async with serve(create_app(_api_settings(postgres))) as client:
+        schema = await client.get("/api/openapi.json")
+        docs = await client.get("/api/docs")
+
+    assert schema.status_code == 200
+    assert schema.json()["info"]["title"] == "two-step-rag-app"
+    assert "/healthz" not in schema.json()["paths"]
+    assert docs.status_code == 200

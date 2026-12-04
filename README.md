@@ -39,19 +39,26 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 | Frontend | React, TypeScript, Vite, Cloudscape |
 | Observability | LangSmith (optional), JSON logs, health endpoints |
 
-## Quick start _(planned)_
+## Quick start
+
+Requirements: Docker Engine 25 or later with the Compose plugin.
 
 ```bash
-cp .env.example .env          # fill in the API keys
-docker compose up -d          # start the stack
-docker compose ps             # every service should be healthy
+cp .env.example .env              # set POSTGRES_PASSWORD and RABBITMQ_PASSWORD
+docker compose up -d --wait       # build, start, and wait until every service is healthy
+docker compose ps --all           # every service healthy; migrate exited (0)
 docker compose logs -f api worker scheduler
-docker compose down           # stop
+docker compose down               # stop and remove the containers; data volumes are kept
+docker compose down --volumes     # also delete the database and broker data
 ```
+
+The app is served on http://localhost (Caddy). `migrate` applies the database migrations and exits before the api and worker start.
+
+`compose.override.yaml` is read automatically and adds development conveniences, all bound to `127.0.0.1`: the api on port 8000 (`/api/docs`), Postgres on 5432 and RabbitMQ on 5672 with its management UI on http://localhost:15672. On a server, leave it out with `docker compose -f compose.yaml up -d --wait`. Configuration: [`docs/deployment.md`](docs/deployment.md).
 
 ## Development
 
-Requirements: [uv](https://docs.astral.sh/uv/) (it installs Python 3.13), Node.js 24 or later with npm, and git.
+Requirements: [uv](https://docs.astral.sh/uv/) (it installs Python 3.13), Node.js 24 or later with npm, git, and Docker (the backend tests start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io)).
 
 ### Setup
 
@@ -72,12 +79,18 @@ uv run ruff format                     # format
 uv run pyright                         # type check (strict)
 ```
 
-_(planned)_ `uv run alembic upgrade head` applies migrations; `uv run alembic revision --autogenerate -m "…"` creates one.
+Migrations live in `src/two_step_rag_app/db/migrations/`; the models in `src/two_step_rag_app/db/models.py` are their reference, and a test fails when the two differ. With the compose stack running (Postgres published on `localhost:5432` by the override):
+
+```bash
+uv run --env-file ../.env alembic upgrade head                               # apply
+uv run --env-file ../.env alembic revision --autogenerate -m "add a table"   # create one, then review it
+uv run --env-file ../.env alembic check                                      # models and migrations agree
+```
 
 ### Frontend
 
 ```bash
-npm --prefix frontend run dev          # development server
+npm --prefix frontend run dev          # development server; proxies /api to the api on port 8000
 npm --prefix frontend run test         # tests, 100% coverage required
 npm --prefix frontend run lint         # ESLint
 npm --prefix frontend run typecheck    # TypeScript (strict)

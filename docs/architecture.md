@@ -23,17 +23,29 @@ flowchart LR
 
 | Service | Role |
 |---|---|
-| `caddy` | Single entrypoint: TLS, serves the built SPA, proxies `/api` to the api. |
-| `api` | FastAPI: uploads and validation, documents, conversations, the RAG graph, streaming (Agent Protocol subset), rate limits, `/healthz` and `/readyz`. |
-| `worker` | No HTTP server. Consumes every job queue: ingestion and maintenance jobs. |
-| `scheduler` | Publishes maintenance jobs on a timetable. No database access. |
+| `caddy` | Single entrypoint: TLS, serves the built SPA, proxies `/api/*` to the api. Image built from `frontend/Dockerfile`; configuration in `infra/caddy/Caddyfile`. |
+| `api` | FastAPI: uploads and validation, documents, conversations, the RAG graph, streaming (Agent Protocol subset), rate limits. Application routes live under `/api`; `/healthz` and `/readyz` are at the root and are not proxied by Caddy. |
+| `worker` | No HTTP server. Consumes every job queue: ingestion and maintenance jobs. Liveness through a heartbeat file. |
+| `scheduler` | Publishes maintenance jobs on a timetable. No database access. Liveness through a heartbeat file. |
 | `postgres` | `pgvector/pgvector:pg17`. Documents, chunks and vectors, record manager, pending uploads, conversations, stream replay, `job_runs`. |
-| `rabbitmq` | RabbitMQ 4.4 with management UI; queues declared in `infra/rabbitmq/definitions.json`. |
-| `migrate` | Runs Alembic migrations, then exits. |
+| `rabbitmq` | RabbitMQ 4.4 with management UI; topology declared in `infra/rabbitmq/definitions.json` and imported at boot. |
+| `migrate` | Runs Alembic migrations (`python -m two_step_rag_app.db.migrate`), then exits. `api` and `worker` start after it succeeds. |
+
+`api`, `worker`, `scheduler` and `migrate` run one image built from `backend/Dockerfile`, with different commands. Each reads only the settings it needs (`two_step_rag_app.settings`).
+
+### Health
+
+| Service | Docker healthcheck |
+|---|---|
+| `caddy` | `GET :2020/healthz`, an internal listener |
+| `api` | `GET /healthz`: the process answers. `/readyz` also checks the dependencies and answers 503 `degraded` when one is unusable. |
+| `worker`, `scheduler` | `python -m two_step_rag_app.<service>.healthcheck`: the heartbeat file is at most 60 s old |
+| `postgres` | `pg_isready` |
+| `rabbitmq` | `rabbitmq-diagnostics check_running` and `check_port_connectivity` |
 
 ## Queues
 
-All queues are quorum queues with a delivery limit and a dead-letter queue `<queue>.dlq`. Names state the origin of the job ([ADR-0015](adr/0015-messaging-with-rabbitmq-and-aio-pika.md)).
+All queues are quorum queues with a delivery limit and a dead-letter queue `<queue>.dlq`. Names state the origin of the job ([ADR-0015](adr/0015-messaging-with-rabbitmq-and-aio-pika.md)). Jobs are published to the default exchange with the queue name as routing key; the `job-queues` policy dead-letters (at least once, delivery limit 5) to the `dead-letter` exchange, which routes each message to the DLQ of its queue. The scheduler queues have a single active consumer.
 
 | Queue | Published by | Worker behaviour |
 |---|---|---|

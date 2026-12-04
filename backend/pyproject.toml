@@ -3,7 +3,15 @@ name = "two-step-rag-app"
 version = "0.1.0"
 description = "Ask questions about uploaded Markdown documents, answered by a two-step RAG pipeline with validated citations"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.165.1",
+    "pgvector>=0.5.1",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn[standard]>=0.55.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -14,10 +22,13 @@ module-name = "two_step_rag_app"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.ruff]
@@ -34,10 +45,16 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"src/two_step_rag_app/db/migrations/**" = [
+  "INP001", # Alembic loads env.py and revisions by path, not as a package
+]
 "tests/**" = [
   "S101",   # assertions are how pytest tests
   "D103",   # test names describe the behaviour under test
   "INP001", # tests are not a package
+  "PLR2004", # expected values are literal in assertions
+  "S105",   # throwaway credentials in test settings
+  "S106",   # throwaway credentials in test settings
 ]
 
 [tool.pyright]
@@ -49,10 +66,12 @@ venv = ".venv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = [
   "--strict-markers",
   "--strict-config",
-  "--cov=two_step_rag_app",
+  "--cov",
   "--cov-branch",
   "--cov-report=term-missing",
   "--cov-fail-under=100",
@@ -60,4 +79,8 @@ addopts = [
 
 [tool.coverage.run]
 branch = true
-source = ["two_step_rag_app"]
+# A path, not the package name: Alembic loads env.py and the revisions by path.
+source = ["src/two_step_rag_app"]
+
+[tool.coverage.report]
+include_namespace_packages = true

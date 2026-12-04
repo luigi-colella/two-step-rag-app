@@ -38,3 +38,4 @@ Every failure mode the system handles, with the test that proves it ([ADR-0025](
 | FM-32 | Gemini quota exhausted during a Question | Clear message: "The AI service quota is exhausted, try again later" | |
 | FM-33 | Streaming client disconnects and reconnects | Stream resumes from the replay buffer | |
 | FM-34 | Published message is unroutable (missing queue) | Publisher raises an error; nothing is lost silently | |
+| FM-35 | Database unreachable when the api checks its readiness | `/readyz` answers 503 `degraded` naming the database; `/healthz` stays 200 | `backend/tests/failure_modes/test_fm35_readyz_database_unavailable.py` |

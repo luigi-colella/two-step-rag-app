@@ -1,0 +1,22 @@
+# Development additions to compose.yaml, read automatically by `docker compose`.
+# Every port is bound to 127.0.0.1 only.
+#
+#   api                http://localhost:8000/api/docs (also via Caddy: http://localhost/api/docs)
+#   postgres           localhost:5432 (for `uv run --env-file ../.env alembic ...`)
+#   rabbitmq           localhost:5672, management UI http://localhost:15672
+#
+# `npm --prefix frontend run dev` serves the SPA with hot reload and proxies /api to port 8000.
+
+services:
+  api:
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"

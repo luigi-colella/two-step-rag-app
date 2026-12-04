@@ -1,0 +1,156 @@
+# The two-step-rag-app stack (ADR-0005). Services and queues: docs/architecture.md.
+#
+#   cp .env.example .env     # set the passwords
+#   docker compose up -d --wait
+#
+# compose.override.yaml adds development conveniences and is read automatically; on a server
+# run `docker compose -f compose.yaml up -d --wait` to leave it out.
+
+name: two-step-rag-app
+
+x-backend: &backend
+  build:
+    context: ./backend
+  image: two-step-rag-app/backend:${IMAGE_TAG:-local}
+  restart: unless-stopped
+  init: true
+
+x-database-environment: &database-environment
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-two_step_rag_app}
+  POSTGRES_USER: ${POSTGRES_USER:-two_step_rag_app}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+
+x-broker-environment: &broker-environment
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_VHOST: /
+  RABBITMQ_USER: ${RABBITMQ_USER:-two_step_rag_app}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+
+x-healthcheck-timing: &healthcheck-timing
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+  start_interval: 2s
+
+services:
+  caddy:
+    build:
+      context: ./frontend
+    image: two-step-rag-app/caddy:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020/healthz"]
+      <<: *healthcheck-timing
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["python", "-m", "two_step_rag_app.api"]
+    environment:
+      <<: [*database-environment, *broker-environment]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      <<: *healthcheck-timing
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "two_step_rag_app.worker"]
+    environment:
+      <<: [*database-environment, *broker-environment]
+    healthcheck:
+      test: ["CMD", "python", "-m", "two_step_rag_app.worker.healthcheck"]
+      <<: *healthcheck-timing
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "two_step_rag_app.scheduler"]
+    environment:
+      <<: *broker-environment
+    healthcheck:
+      test: ["CMD", "python", "-m", "two_step_rag_app.scheduler.healthcheck"]
+      <<: *healthcheck-timing
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  migrate:
+    <<: *backend
+    # One-shot: applies the Alembic migrations, then exits. The services that use the
+    # database start only after it has completed successfully.
+    command: ["python", "-m", "two_step_rag_app.db.migrate"]
+    restart: "no"
+    environment:
+      <<: *database-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-two_step_rag_app}
+      POSTGRES_USER: ${POSTGRES_USER:-two_step_rag_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      <<: *healthcheck-timing
+
+  rabbitmq:
+    image: rabbitmq:4.4-management
+    hostname: rabbitmq # the node name, and so its data directory, must stay the same
+    restart: unless-stopped
+    # entrypoint.sh writes the application user next to the topology, then starts RabbitMQ.
+    entrypoint: ["bash", "/etc/rabbitmq/two-step-rag-app-entrypoint.sh"]
+    command: ["rabbitmq-server"]
+    environment:
+      RABBITMQ_USER: ${RABBITMQ_USER:-two_step_rag_app}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    volumes:
+      - ./infra/rabbitmq/entrypoint.sh:/etc/rabbitmq/two-step-rag-app-entrypoint.sh:ro
+      - ./infra/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-two-step-rag-app.conf:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity
+      <<: *healthcheck-timing
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  caddy-data:
+  caddy-config:
