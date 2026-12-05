@@ -28,6 +28,7 @@ x-broker-environment: &broker-environment
   RABBITMQ_VHOST: /
   RABBITMQ_USER: ${RABBITMQ_USER:-two_step_rag_app}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+  RABBITMQ_TIMEOUT_SECONDS: ${RABBITMQ_TIMEOUT_SECONDS:-}
 
 x-healthcheck-timing: &healthcheck-timing
   interval: 10s
@@ -88,6 +89,11 @@ services:
     command: ["python", "-m", "two_step_rag_app.worker"]
     environment:
       <<: [*database-environment, *broker-environment]
+      # The worker embeds Chunks with Gemini (ADR-0006).
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY in .env}
+      INGEST_CONCURRENCY: ${INGEST_CONCURRENCY:-}
+      INGEST_MAX_ATTEMPTS: ${INGEST_MAX_ATTEMPTS:-}
+      INGEST_TIMEOUT_SECONDS: ${INGEST_TIMEOUT_SECONDS:-}
     healthcheck:
       test: ["CMD", "python", "-m", "two_step_rag_app.worker.healthcheck"]
       <<: *healthcheck-timing

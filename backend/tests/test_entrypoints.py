@@ -17,12 +17,14 @@ from fastapi import FastAPI
 from two_step_rag_app import heartbeat, logs
 from two_step_rag_app.db.migrate import DATABASE_URL_ATTRIBUTE
 from two_step_rag_app.settings import HeartbeatSettings, SchedulerSettings, WorkerSettings
+from two_step_rag_app.worker import service
 
 
 @pytest.fixture(autouse=True)
 def service_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
     monkeypatch.setenv("RABBITMQ_PASSWORD", "mq-secret")
+    monkeypatch.setenv("GOOGLE_API_KEY", "gemini-secret")
 
 
 @pytest.fixture(autouse=True)
@@ -90,15 +92,25 @@ def test_api_trusts_forwarded_addresses_from_the_configured_peers(
     assert calls[0]["forwarded_allow_ips"] == "*"
 
 
-@pytest.mark.parametrize(
-    ("package", "settings_type"),
-    [("worker", WorkerSettings), ("scheduler", SchedulerSettings)],
-)
-def test_background_services_run_until_stopped(
-    monkeypatch: pytest.MonkeyPatch,
-    logging_configured: list[None],
-    package: str,
-    settings_type: type[HeartbeatSettings],
+def test_the_worker_consumes_jobs_with_settings_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, logging_configured: list[None]
+) -> None:
+    calls: list[WorkerSettings] = []
+
+    async def fake_run_worker(settings: WorkerSettings) -> None:
+        calls.append(settings)
+
+    monkeypatch.setattr(service, "run_worker", fake_run_worker)
+
+    _run_as_main("two_step_rag_app.worker")
+
+    (settings,) = calls
+    assert type(settings) is WorkerSettings
+    assert logging_configured == [None]
+
+
+def test_the_scheduler_runs_until_stopped(
+    monkeypatch: pytest.MonkeyPatch, logging_configured: list[None]
 ) -> None:
     calls: list[tuple[str, HeartbeatSettings]] = []
 
@@ -107,11 +119,11 @@ def test_background_services_run_until_stopped(
 
     monkeypatch.setattr(heartbeat, "run_until_stopped", fake_run_until_stopped)
 
-    _run_as_main(f"two_step_rag_app.{package}")
+    _run_as_main("two_step_rag_app.scheduler")
 
     ((name, settings),) = calls
-    assert name == package
-    assert type(settings) is settings_type
+    assert name == "scheduler"
+    assert type(settings) is SchedulerSettings
     assert logging_configured == [None]
 
 

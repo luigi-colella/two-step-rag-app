@@ -76,6 +76,24 @@ def test_each_service_requires_only_its_own_credentials() -> None:
     assert {"postgres_password", "rabbitmq_password"} <= set(ApiSettings.model_fields)
 
 
+def test_the_worker_needs_the_gemini_key_and_bounds_its_ingestion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
+    monkeypatch.setenv("RABBITMQ_PASSWORD", "mq-secret")
+    with pytest.raises(ValidationError, match="google_api_key"):
+        WorkerSettings.from_env()
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "gemini-secret")
+    settings = WorkerSettings.from_env()
+
+    assert settings.google_api_key.get_secret_value() == "gemini-secret"
+    assert (settings.ingest_concurrency, settings.ingest_max_attempts) == (1, 5)
+    assert settings.ingest_timeout_seconds == 300
+    assert settings.rabbitmq_timeout_seconds == 10
+    assert "google_api_key" not in ApiSettings.model_fields
+
+
 def test_heartbeat_defaults_to_a_file_in_the_temporary_directory() -> None:
     settings = HeartbeatSettings()
 

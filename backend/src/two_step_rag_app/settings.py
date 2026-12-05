@@ -55,6 +55,8 @@ class BrokerSettings(_Settings):
     rabbitmq_vhost: str = "/"
     rabbitmq_user: str = "two_step_rag_app"
     rabbitmq_password: SecretStr
+    rabbitmq_timeout_seconds: float = Field(default=10.0, gt=0)
+    """Time to connect to the broker, and for the broker to confirm a published message."""
 
     @property
     def rabbitmq_url(self) -> str:
@@ -102,8 +104,21 @@ class ApiSettings(DatabaseSettings, BrokerSettings):
     """Time in `pending` or `processing` after which a Document can be retried."""
 
 
-class WorkerSettings(DatabaseSettings, BrokerSettings, HeartbeatSettings):
-    """The worker service."""
+class EmbeddingSettings(_Settings):
+    """The Gemini API, which embeds Chunks (`GOOGLE_API_KEY`, ADR-0006)."""
+
+    google_api_key: SecretStr
+
+
+class WorkerSettings(DatabaseSettings, BrokerSettings, HeartbeatSettings, EmbeddingSettings):
+    """The worker service (`INGEST_*`)."""
+
+    ingest_concurrency: int = Field(default=1, ge=1)
+    """Ingest jobs the worker runs at the same time (the prefetch of its channel)."""
+    ingest_max_attempts: int = Field(default=5, ge=1)
+    """Tries of an ingest job that keeps failing transiently, before the Document fails."""
+    ingest_timeout_seconds: float = Field(default=300.0, gt=0)
+    """Time one try may take to split, embed and index a Document."""
 
 
 class SchedulerSettings(BrokerSettings, HeartbeatSettings):

@@ -11,6 +11,8 @@ Any Linux host with Docker Engine and the Compose plugin ([ADR-0005](adr/0005-po
 `docker compose` reads `.env` next to `compose.yaml`; `.env.example` lists every variable with its default. Each service receives only the variables it needs: the scheduler, for example, gets no database credentials.
 
 - `POSTGRES_PASSWORD` and `RABBITMQ_PASSWORD` are required. Use long random values.
+- `GOOGLE_API_KEY` is required: the worker embeds every Document through the Gemini API ([ADR-0006](adr/0006-gemini-models-through-langchain.md)). Document text is sent to Google; for confidential documents use a quota whose terms exclude using data to improve Google's products.
+- `INGEST_CONCURRENCY` (default 1) is the number of Documents the worker indexes at the same time; raise it only if the Gemini quota allows. `INGEST_MAX_ATTEMPTS` (default 5) bounds the retries after rate limits and timeouts, and `INGEST_TIMEOUT_SECONDS` (default 300) the time of one try.
 - `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect when the `postgres-data` volume is first created; changing them later requires changing the role in Postgres too.
 - The RabbitMQ user is written at every broker start from `RABBITMQ_USER` and `RABBITMQ_PASSWORD` (stored hashed). A node that imports definitions at boot creates no default user, and the committed `infra/rabbitmq/definitions.json` holds only the topology, never credentials; `infra/rabbitmq/entrypoint.sh` adds the user next to it.
 - `SITE_ADDRESS` set to a domain name makes Caddy obtain and renew a TLS certificate; ports 80 and 443 must then be reachable from the internet.

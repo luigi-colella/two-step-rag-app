@@ -44,7 +44,7 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 Requirements: Docker Engine 25 or later with the Compose plugin.
 
 ```bash
-cp .env.example .env              # set POSTGRES_PASSWORD and RABBITMQ_PASSWORD
+cp .env.example .env              # set POSTGRES_PASSWORD, RABBITMQ_PASSWORD and GOOGLE_API_KEY
 docker compose up -d --wait       # build, start, and wait until every service is healthy
 docker compose ps --all           # every service healthy; migrate exited (0)
 docker compose logs -f api worker scheduler
@@ -58,7 +58,7 @@ The app is served on http://localhost (Caddy). `migrate` applies the database mi
 
 ## Development
 
-Requirements: [uv](https://docs.astral.sh/uv/) (it installs Python 3.13), Node.js 24 or later with npm, git, and Docker (the backend tests start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io)).
+Requirements: [uv](https://docs.astral.sh/uv/) (it installs Python 3.13), Node.js 24 or later with npm, git, and Docker (the backend tests start PostgreSQL and RabbitMQ with [testcontainers](https://testcontainers-python.readthedocs.io)).
 
 ### Setup
 

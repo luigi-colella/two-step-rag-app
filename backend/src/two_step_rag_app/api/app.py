@@ -9,11 +9,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.documents import library_router
 from two_step_rag_app.api.errors import install_error_handlers
-from two_step_rag_app.api.health import database_check, health_router
+from two_step_rag_app.api.health import ReadinessCheck, database_check, health_router
 from two_step_rag_app.api.rate_limit import RateLimit, rate_limiter
 from two_step_rag_app.library.service import Clock, Library, utc_now
 from two_step_rag_app.logs import RequestIdMiddleware
-from two_step_rag_app.messaging.publisher import IngestPublisher, InMemoryIngestPublisher
+from two_step_rag_app.messaging.publisher import IngestPublisher
+from two_step_rag_app.messaging.rabbitmq import RabbitIngestPublisher, RabbitMQ
 from two_step_rag_app.settings import ApiSettings
 
 API_PREFIX = "/api"
@@ -26,15 +27,21 @@ def create_app(
     publisher: IngestPublisher | None = None,
     clock: Clock = utc_now,
 ) -> FastAPI:
-    """Build the application; the database engine is disposed of at shutdown.
+    """Build the application; its connections are closed at shutdown.
 
-    Ingest jobs go to `publisher`; by default they are kept in memory, until the RabbitMQ
-    publisher exists.
+    Ingest jobs go to RabbitMQ, whose readiness `/readyz` then checks, unless `publisher`
+    replaces it (tests).
     """
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    checks: dict[str, ReadinessCheck] = {"database": database_check(engine)}
+    broker: RabbitMQ | None = None
+    if publisher is None:
+        broker = RabbitMQ(settings.rabbitmq_url, timeout_seconds=settings.rabbitmq_timeout_seconds)
+        publisher = RabbitIngestPublisher(broker)
+        checks["broker"] = broker.check
     library = Library(
         async_sessionmaker(engine, expire_on_commit=False),
-        publisher if publisher is not None else InMemoryIngestPublisher(),
+        publisher,
         stuck_after=timedelta(seconds=settings.documents_stuck_after_seconds),
         clock=clock,
     )
@@ -43,6 +50,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         yield
+        if broker is not None:
+            await broker.close()
         await engine.dispose()
 
     app = FastAPI(
@@ -56,7 +65,7 @@ def create_app(
     install_error_handlers(app)
     app.include_router(
         health_router(
-            {"database": database_check(engine)},
+            checks,
             timeout_seconds=settings.readiness_timeout_seconds,
         )
     )

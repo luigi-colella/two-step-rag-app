@@ -10,6 +10,7 @@ import logging
 import signal
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import FrameType
 
@@ -31,10 +32,17 @@ def install_stop_handlers(stop: asyncio.Event) -> None:
         signal.signal(stop_signal, request_stop)
 
 
-async def beat_until_stopped(path: Path, interval_seconds: float, stop: asyncio.Event) -> None:
-    """Touch `path` every `interval_seconds` until `stop` is set."""
+async def beat_until_stopped(
+    path: Path,
+    interval_seconds: float,
+    stop: asyncio.Event,
+    *,
+    alive: Callable[[], bool] = lambda: True,
+) -> None:
+    """Touch `path` every `interval_seconds` while `alive()` holds, until `stop` is set."""
     while not stop.is_set():
-        await asyncio.to_thread(path.touch)
+        if alive():
+            await asyncio.to_thread(path.touch)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=interval_seconds)
 

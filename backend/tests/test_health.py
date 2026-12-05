@@ -10,7 +10,7 @@ from pydantic import SecretStr
 
 from two_step_rag_app.api.app import create_app
 from two_step_rag_app.api.health import ReadinessCheck, health_router
-from two_step_rag_app.settings import ApiSettings, DatabaseSettings
+from two_step_rag_app.settings import ApiSettings, BrokerSettings, DatabaseSettings
 
 
 async def _ok() -> None:
@@ -70,19 +70,20 @@ async def test_readyz_treats_a_slow_check_as_unavailable() -> None:
     assert response.json()["checks"] == {"database": "unavailable"}
 
 
-def _api_settings(database: DatabaseSettings) -> ApiSettings:
-    return ApiSettings(
-        **database.model_dump(),
-        rabbitmq_password=SecretStr("unused"),
-    )
+def _api_settings(database: DatabaseSettings, broker: BrokerSettings | None = None) -> ApiSettings:
+    if broker is None:
+        return ApiSettings(**database.model_dump(), rabbitmq_password=SecretStr("unused"))
+    return ApiSettings(**database.model_dump(), **broker.model_dump())
 
 
-async def test_readyz_reaches_a_real_database(postgres: DatabaseSettings) -> None:
-    async with serve(create_app(_api_settings(postgres))) as client:
+async def test_readyz_reaches_a_real_database_and_broker(
+    postgres: DatabaseSettings, rabbitmq: BrokerSettings
+) -> None:
+    async with serve(create_app(_api_settings(postgres, rabbitmq))) as client:
         response = await client.get("/readyz")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "checks": {"database": "ok"}}
+    assert response.json() == {"status": "ready", "checks": {"database": "ok", "broker": "ok"}}
 
 
 async def test_api_documentation_is_served_under_the_api_prefix(

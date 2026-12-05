@@ -80,10 +80,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Create .env with throwaway passwords
+        # The Gemini key is a placeholder: Gemini refuses it, so the worker marks the uploaded
+        # Document failed, which proves that the job went through the broker and the worker.
         run: |
           cp .env.example .env
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
           sed -i "s/^RABBITMQ_PASSWORD=$/RABBITMQ_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^GOOGLE_API_KEY=$/GOOGLE_API_KEY=ci-placeholder-key/" .env
       - name: Build the images
         run: docker compose build
       - name: Start the stack and wait until every service is healthy
@@ -96,6 +99,14 @@ jobs:
           printf '# Smoke test\n\nUploaded by CI.\n' > smoke.md
           curl -fsS -F file=@smoke.md http://localhost/api/documents | grep -q '"status":"pending"'
           curl -fsS http://localhost/api/documents | grep -q '"file_name":"smoke.md"'
+          # The worker takes the job: the Document leaves pending and processing.
+          for attempt in $(seq 60); do
+            if curl -fsS http://localhost/api/documents | grep -Eq '"status":"(failed|indexed)"'; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://localhost/api/documents | grep -Eq '"status":"(failed|indexed)"'
           docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5).read().decode())"
       - name: Show the services and their logs
         if: always()

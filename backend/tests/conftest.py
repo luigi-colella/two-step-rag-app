@@ -1,11 +1,13 @@
-"""Shared fixtures: a real PostgreSQL with pgvector (testcontainers) and clean environments."""
+"""Shared fixtures: real PostgreSQL and RabbitMQ (testcontainers) and clean environments."""
 
 import asyncio
 import signal
 import uuid
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+import aio_pika
 import httpx
 import pytest
 from alembic import command
@@ -14,12 +16,21 @@ from pydantic import SecretStr
 from sqlalchemy import URL, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.core.container import DockerContainer
+from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from two_step_rag_app.db.migrate import alembic_config
-from two_step_rag_app.settings import DatabaseSettings
+from two_step_rag_app.messaging.queues import Queue
+from two_step_rag_app.settings import BrokerSettings, DatabaseSettings
 
 POSTGRES_IMAGE = "pgvector/pgvector:pg17"
 """The image of the compose `postgres` service."""
+
+RABBITMQ_IMAGE = "rabbitmq:4.4-management"
+"""The image of the compose `rabbitmq` service."""
+
+RABBITMQ_CONFIGURATION = Path(__file__).parents[2] / "infra" / "rabbitmq"
+"""The topology, entrypoint and configuration that compose mounts into the broker."""
 
 SETTINGS_VARIABLES = (
     "POSTGRES_HOST",
@@ -32,6 +43,7 @@ SETTINGS_VARIABLES = (
     "RABBITMQ_VHOST",
     "RABBITMQ_USER",
     "RABBITMQ_PASSWORD",
+    "RABBITMQ_TIMEOUT_SECONDS",
     "READINESS_TIMEOUT_SECONDS",
     "HEARTBEAT_FILE",
     "HEARTBEAT_INTERVAL_SECONDS",
@@ -40,6 +52,10 @@ SETTINGS_VARIABLES = (
     "RATE_LIMIT_API",
     "RATE_LIMIT_UPLOADS",
     "DOCUMENTS_STUCK_AFTER_SECONDS",
+    "GOOGLE_API_KEY",
+    "INGEST_CONCURRENCY",
+    "INGEST_MAX_ATTEMPTS",
+    "INGEST_TIMEOUT_SECONDS",
 )
 
 APPLICATION_TABLES = (
@@ -139,3 +155,52 @@ async def serve(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://api") as client,
     ):
         yield client
+
+
+@pytest.fixture(scope="session")
+def rabbitmq() -> Iterator[BrokerSettings]:
+    """Start RabbitMQ as compose does, with the versioned topology; yield its settings."""
+    container = (
+        DockerContainer(RABBITMQ_IMAGE)
+        .with_env("RABBITMQ_USER", "test")
+        .with_env("RABBITMQ_PASSWORD", "test")
+        .with_volume_mapping(
+            RABBITMQ_CONFIGURATION / "entrypoint.sh",
+            "/etc/rabbitmq/two-step-rag-app-entrypoint.sh",
+        )
+        .with_volume_mapping(
+            RABBITMQ_CONFIGURATION / "definitions.json", "/etc/rabbitmq/definitions.json"
+        )
+        .with_volume_mapping(
+            RABBITMQ_CONFIGURATION / "rabbitmq.conf",
+            "/etc/rabbitmq/conf.d/20-two-step-rag-app.conf",
+        )
+        .with_kwargs(entrypoint=["bash", "/etc/rabbitmq/two-step-rag-app-entrypoint.sh"])
+        .with_command("rabbitmq-server")
+        .with_exposed_ports(5672)
+        .waiting_for(LogMessageWaitStrategy("Server startup complete").with_startup_timeout(180))
+    )
+    with container:
+        yield BrokerSettings(
+            rabbitmq_host=container.get_container_host_ip(),
+            rabbitmq_port=container.get_exposed_port(5672),
+            rabbitmq_user="test",
+            rabbitmq_password=SecretStr("test"),
+        )
+
+
+async def purge_queues(broker: BrokerSettings) -> None:
+    """Empty every job queue and dead-letter queue."""
+    connection = await aio_pika.connect(broker.rabbitmq_url)
+    async with connection:
+        channel = await connection.channel()
+        for queue in Queue:
+            for name in (queue.value, queue.dead_letter_queue):
+                await (await channel.get_queue(name, ensure=True)).purge()
+
+
+@pytest.fixture
+async def broker(rabbitmq: BrokerSettings) -> BrokerSettings:
+    """Return the session's RabbitMQ with every queue emptied."""
+    await purge_queues(rabbitmq)
+    return rabbitmq

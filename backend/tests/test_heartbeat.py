@@ -49,6 +49,21 @@ async def test_beat_does_nothing_once_stopped(tmp_path: Path) -> None:
     assert not (tmp_path / "beat").exists()
 
 
+async def test_beat_skips_the_file_while_the_service_is_not_alive(tmp_path: Path) -> None:
+    stop = asyncio.Event()
+    checks: list[None] = []
+
+    def alive() -> bool:
+        checks.append(None)
+        stop.set()
+        return False
+
+    await beat_until_stopped(tmp_path / "beat", 0.01, stop, alive=alive)
+
+    assert checks == [None]
+    assert not (tmp_path / "beat").exists()
+
+
 def test_missing_file_is_not_fresh(tmp_path: Path) -> None:
     assert not is_fresh(tmp_path / "beat", 60)
 

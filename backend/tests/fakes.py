@@ -1,8 +1,10 @@
-"""In-memory fakes and helpers for tests of the Library through the api."""
+"""In-memory fakes and helpers for tests of the Library, the api and the worker."""
 
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,11 +12,14 @@ import httpx
 from conftest import serve
 from pydantic import SecretStr
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.app import create_app
+from two_step_rag_app.messaging.jobs import IngestJob
 from two_step_rag_app.messaging.publisher import PublishError
+from two_step_rag_app.messaging.queues import Queue
 from two_step_rag_app.settings import ApiSettings, DatabaseSettings
+from two_step_rag_app.worker.ingest import DocumentIndexer, IngestHandler
 
 
 class FakePublisher:
@@ -53,7 +58,8 @@ class FakeClock:
 
 
 def api_settings(database: DatabaseSettings, **overrides: Any) -> ApiSettings:  # noqa: ANN401 - any setting
-    return ApiSettings(**database.model_dump(), rabbitmq_password=SecretStr("unused"), **overrides)
+    settings: dict[str, Any] = {"rabbitmq_password": SecretStr("unused"), **overrides}
+    return ApiSettings(**database.model_dump(), **settings)
 
 
 @asynccontextmanager
@@ -152,3 +158,112 @@ async def add_derived_rows(database: DatabaseSettings, document_id: str) -> uuid
         chunk=chunk_id,
     )
     return citation_id
+
+
+@dataclass(frozen=True)
+class PublishedJob:
+    """A job published by the worker, with its delay."""
+
+    queue: Queue
+    job: IngestJob
+    delay: timedelta | None
+
+
+class FakeJobPublisher:
+    """Records the jobs the worker publishes; can refuse them."""
+
+    def __init__(self) -> None:
+        """Start accepting jobs."""
+        self.published: list[PublishedJob] = []
+        self.refuse = False
+
+    async def publish(self, queue: Queue, body: bytes, *, delay: timedelta | None = None) -> None:
+        """Refuse the job or record it."""
+        if self.refuse:
+            message = "the broker did not confirm the message"
+            raise PublishError(message)
+        self.published.append(PublishedJob(queue, IngestJob.decode(body), delay))
+
+
+class FakeIndexer:
+    """Records the Documents it indexes; can fail, take its time, or run a hook meanwhile."""
+
+    def __init__(self) -> None:
+        """Start indexing instantly and successfully."""
+        self.indexed: list[tuple[uuid.UUID, str]] = []
+        self.error: Exception | None = None
+        self.duration_seconds = 0.0
+        self.during: Callable[[], Awaitable[None]] | None = None
+
+    async def index(self, document_id: uuid.UUID, content: str) -> dict[str, int]:
+        """Record the Document, after the configured duration, or raise the configured error."""
+        await asyncio.sleep(self.duration_seconds)
+        if self.during is not None:
+            await self.during()
+        if self.error is not None:
+            raise self.error
+        self.indexed.append((document_id, content))
+        return {"num_added": 1}
+
+
+async def insert_document(
+    database: DatabaseSettings,
+    content: str = "# Guide\n\nHow to use the guide.",
+    *,
+    status: str = "pending",
+    document_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """Insert a Document directly, as the api commits it; return its id."""
+    document_id = document_id if document_id is not None else uuid.uuid4()
+    await execute(
+        database,
+        "INSERT INTO documents (id, file_name, title, content, size_bytes, fingerprint, "
+        "fingerprint_version, status, failure_reason) VALUES (:id, 'guide.md', 'Guide', "
+        ":content, 100, :fingerprint, 1, :status, :reason)",
+        id=document_id,
+        content=content,
+        fingerprint=uuid.uuid4().hex * 2,
+        status=status,
+        reason="Earlier failure." if status == "failed" else None,
+    )
+    return document_id
+
+
+async def document_state(database: DatabaseSettings, document_id: uuid.UUID) -> tuple[Any, ...]:
+    """Return the Document's status, failure reason and ingest attempts."""
+    (row,) = await execute(
+        database,
+        "SELECT status, failure_reason, ingest_attempts FROM documents WHERE id = :id",
+        id=document_id,
+    )
+    return tuple(row)
+
+
+@asynccontextmanager
+async def ingest_handler(  # noqa: PLR0913 - every collaborator of the handler can be replaced
+    database: DatabaseSettings,
+    *,
+    indexer: DocumentIndexer | None = None,
+    publisher: FakeJobPublisher | None = None,
+    max_attempts: int = 3,
+    timeout_seconds: float = 5,
+    jitter: float = 0.5,
+) -> AsyncGenerator[IngestHandler]:
+    """Yield an ingest handler on the database, with fakes for the indexer and the broker."""
+    engine = create_async_engine(database.database_url)
+    try:
+        yield IngestHandler(
+            async_sessionmaker(engine, expire_on_commit=False),
+            indexer if indexer is not None else FakeIndexer(),
+            publisher if publisher is not None else FakeJobPublisher(),
+            max_attempts=max_attempts,
+            timeout_seconds=timeout_seconds,
+            jitter=lambda: jitter,
+        )
+    finally:
+        await engine.dispose()
+
+
+def ingest_body(document_id: uuid.UUID, *, attempt: int = 1, lookups: int = 0) -> bytes:
+    """Write the body of an ingest message."""
+    return IngestJob(document_id=document_id, attempt=attempt, lookups=lookups).encode()

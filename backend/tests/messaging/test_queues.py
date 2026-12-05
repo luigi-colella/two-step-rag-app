@@ -9,7 +9,7 @@ import pytest
 
 from two_step_rag_app.messaging.queues import Queue
 
-DEFINITIONS = Path(__file__).parents[2] / "infra" / "rabbitmq" / "definitions.json"
+DEFINITIONS = Path(__file__).parents[3] / "infra" / "rabbitmq" / "definitions.json"
 
 
 @pytest.fixture(scope="module")

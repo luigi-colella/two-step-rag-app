@@ -21,6 +21,7 @@ async def test_readyz_reports_degraded_while_the_api_stays_alive() -> None:
         postgres_host="127.0.0.1",
         postgres_port=_closed_port(),
         postgres_password=SecretStr("unused"),
+        rabbitmq_port=1,
         rabbitmq_password=SecretStr("unused"),
         readiness_timeout_seconds=1,
     )
@@ -30,5 +31,6 @@ async def test_readyz_reports_degraded_while_the_api_stays_alive() -> None:
         liveness = await client.get("/healthz")
 
     assert readiness.status_code == 503
-    assert readiness.json() == {"status": "degraded", "checks": {"database": "unavailable"}}
+    assert readiness.json()["status"] == "degraded"
+    assert readiness.json()["checks"]["database"] == "unavailable"
     assert liveness.status_code == 200

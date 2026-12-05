@@ -1,0 +1,48 @@
+"""FM-18: the ingest job arrives before the api's transaction has committed.
+
+The worker looks for the Document again after 2, 4 and 8 seconds, and indexes it once visible.
+"""
+
+import uuid
+from datetime import timedelta
+
+from fakes import (
+    FakeIndexer,
+    FakeJobPublisher,
+    document_state,
+    ingest_body,
+    ingest_handler,
+    insert_document,
+)
+
+from two_step_rag_app.settings import DatabaseSettings
+
+
+async def test_the_job_looks_again_after_2_4_and_8_seconds(database: DatabaseSettings) -> None:
+    document_id = uuid.uuid4()
+    publisher = FakeJobPublisher()
+
+    async with ingest_handler(database, publisher=publisher) as handle:
+        for lookups in range(3):
+            await handle(ingest_body(document_id, lookups=lookups))
+
+    assert [(published.job.lookups, published.delay) for published in publisher.published] == [
+        (1, timedelta(seconds=2)),
+        (2, timedelta(seconds=4)),
+        (3, timedelta(seconds=8)),
+    ]
+    assert all(published.job.attempt == 1 for published in publisher.published)
+
+
+async def test_the_document_is_indexed_once_it_is_visible(database: DatabaseSettings) -> None:
+    indexer, publisher = FakeIndexer(), FakeJobPublisher()
+    document_id = uuid.uuid4()
+
+    async with ingest_handler(database, indexer=indexer, publisher=publisher) as handle:
+        await handle(ingest_body(document_id))
+        await insert_document(database, document_id=document_id)  # the api commits
+        (retry,) = publisher.published
+        await handle(retry.job.encode())
+
+    assert [indexed for indexed, _content in indexer.indexed] == [document_id]
+    assert await document_state(database, document_id) == ("indexed", None, 1)

@@ -25,7 +25,7 @@ flowchart LR
 |---|---|
 | `caddy` | Single entrypoint: TLS, serves the built SPA, proxies `/api/*` to the api. Image built from `frontend/Dockerfile`; configuration in `infra/caddy/Caddyfile`. |
 | `api` | FastAPI: uploads and validation, documents, conversations, the RAG graph, streaming (Agent Protocol subset), rate limits. Application routes live under `/api`; `/healthz` and `/readyz` are at the root and are not proxied by Caddy. |
-| `worker` | No HTTP server. Consumes every job queue: ingestion and maintenance jobs. Liveness through a heartbeat file. |
+| `worker` | No HTTP server. Consumes the job queues: ingestion now, maintenance jobs with the scheduler. Liveness through a heartbeat file. |
 | `scheduler` | Publishes maintenance jobs on a timetable. No database access. Liveness through a heartbeat file. |
 | `postgres` | `pgvector/pgvector:pg17`. Documents, chunks and vectors, record manager, pending uploads, conversations, stream replay, `job_runs`. |
 | `rabbitmq` | RabbitMQ 4.4 with management UI; topology declared in `infra/rabbitmq/definitions.json` and imported at boot. |
@@ -38,8 +38,8 @@ flowchart LR
 | Service | Docker healthcheck |
 |---|---|
 | `caddy` | `GET :2020/healthz`, an internal listener |
-| `api` | `GET /healthz`: the process answers. `/readyz` also checks the dependencies and answers 503 `degraded` when one is unusable. |
-| `worker`, `scheduler` | `python -m two_step_rag_app.<service>.healthcheck`: the heartbeat file is at most 60 s old |
+| `api` | `GET /healthz`: the process answers. `/readyz` also checks the database and the broker and answers 503 `degraded` when one is unusable. |
+| `worker`, `scheduler` | `python -m two_step_rag_app.<service>.healthcheck`: the heartbeat file is at most 60 s old (the worker beats only while connected to the broker) |
 | `postgres` | `pg_isready` |
 | `rabbitmq` | `rabbitmq-diagnostics check_running` and `check_port_connectivity` |
 
@@ -54,6 +54,20 @@ All queues are quorum queues with a delivery limit and a dead-letter queue `<que
 | `scheduler.uploads.purge-expired` | scheduler, every 15 minutes | Delete expired Pending Uploads. |
 
 Idempotency, liveness and job freshness: [ADR-0016](adr/0016-scheduler-and-idempotent-worker-jobs.md).
+
+### Messages
+
+Publishers use publisher confirms and `mandatory=True`: a message that the broker refuses or cannot route raises an error instead of being lost. An `api.documents.ingest` body is JSON: `{"document_id": "<uuid>", "attempt": 1, "lookups": 0}`. `attempt` counts tries after transient failures and `lookups` counts searches for a Document that was not visible yet; both start at the values shown. A delayed job carries the header `x-opt-delivery-time` (epoch milliseconds, a 64-bit integer), which RabbitMQ 4.4 quorum queues honour natively. Consumers declare their queue passively, so a missing queue stops the service at start; a message is acked only after its handler's database work has committed.
+
+## Ingestion
+
+The worker (`two_step_rag_app.worker`) handles an ingest job in three steps:
+
+1. **Start.** One transaction moves the Document from `pending` (or `processing`, after a crash) to `processing` and counts the attempt in `ingest_attempts`. A Document that is `indexed` or `failed` is skipped; a Document that does not exist yet is looked for again after 2, 4 and 8 seconds, then the job is discarded.
+2. **Index.** The text is split into Chunks ([ADR-0029](adr/0029-heading-aware-chunking-with-markdown-it-py.md)), embedded with `gemini-embedding-001` in 768 dimensions ([ADR-0006](adr/0006-gemini-models-through-langchain.md)) and written to `chunks` by `PGVectorStore` (with `content_tsv` for full-text search) through LangChain's indexing API and `SQLRecordManager` ([ADR-0009](adr/0009-pgvectorstore-hybrid-search-and-indexing.md)). A Chunk's id is derived from the SHA-256 of its text and metadata, and the record manager's group is the Document id, so indexing again writes nothing new. Chunk metadata: `document_id` (a column), `heading_path`, `start_line`, `end_line` (lines of `documents.content`).
+3. **Finish.** The Document becomes `indexed`, unless it was deleted or reset by Retry meanwhile.
+
+A rejection of the content by Gemini (an HTTP client error other than 408 or 429) fails the Document at once. Any other error is transient: the job is published again with the next attempt number after an exponential backoff with jitter (10 s base, 10 min cap), and the Document fails after `INGEST_MAX_ATTEMPTS` attempts. The worker touches its heartbeat file only while its connection to the broker is up.
 
 ## Documents api
 
