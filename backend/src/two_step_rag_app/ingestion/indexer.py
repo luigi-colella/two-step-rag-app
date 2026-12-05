@@ -42,6 +42,26 @@ def chunk_key(chunk: Document) -> str:
     return str(uuid.UUID(bytes=hashlib.sha256(serialized.encode()).digest()[:16]))
 
 
+async def chunk_store(engine: AsyncEngine, embeddings: Embeddings) -> PGVectorStore:
+    """Open the `PGVectorStore` of the `chunks` table, with hybrid search on `content_tsv`.
+
+    Raise `RuntimeError` if the table has no such column: `PGVectorStore` would silently search
+    by vector only.
+    """
+    hybrid_search = HybridSearchConfig(tsv_column=CHUNKS_TSV_COLUMN)
+    vector_store = await PGVectorStore.create(
+        PGEngine.from_engine(engine),
+        embedding_service=embeddings,
+        table_name=CHUNKS_TABLE,
+        metadata_columns=[SOURCE_ID_KEY],
+        hybrid_search_config=hybrid_search,
+    )
+    if hybrid_search.tsv_column != CHUNKS_TSV_COLUMN:
+        message = f"table {CHUNKS_TABLE!r} has no tsvector column {CHUNKS_TSV_COLUMN!r}"
+        raise RuntimeError(message)
+    return vector_store
+
+
 class Indexer:
     """Splits a Document, embeds its Chunks and stores them, idempotently."""
 
@@ -61,20 +81,8 @@ class Indexer:
         cls, engine: AsyncEngine, embeddings: Embeddings, splitter: MarkdownSplitter | None = None
     ) -> Self:
         """Use the `chunks` and `upsertion_record` tables of the database behind `engine`."""
-        hybrid_search = HybridSearchConfig(tsv_column=CHUNKS_TSV_COLUMN)
-        vector_store = await PGVectorStore.create(
-            PGEngine.from_engine(engine),
-            embedding_service=embeddings,
-            table_name=CHUNKS_TABLE,
-            metadata_columns=[SOURCE_ID_KEY],
-            hybrid_search_config=hybrid_search,
-        )
-        # PGVectorStore silently turns hybrid search off when the column is missing.
-        if hybrid_search.tsv_column != CHUNKS_TSV_COLUMN:
-            message = f"table {CHUNKS_TABLE!r} has no tsvector column {CHUNKS_TSV_COLUMN!r}"
-            raise RuntimeError(message)
         return cls(
-            vector_store,
+            await chunk_store(engine, embeddings),
             SQLRecordManager(RECORD_NAMESPACE, engine=engine),
             splitter if splitter is not None else MarkdownSplitter(),
         )

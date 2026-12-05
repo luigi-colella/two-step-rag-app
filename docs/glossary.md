@@ -45,6 +45,9 @@ A `[n]` marker in an Answer pointing to a Chunk retrieved for that Question. A C
 **Answer Status**
 The reliability signal of an Answer: **Supported** (every Citation valid, at least one), **Unsupported** (no valid Citation), **Not found** (Abstention).
 
+**Retrieval Cutoff**
+The test a retrieved Chunk must pass to reach the model: cosine similarity to the query at or above `RETRIEVAL_MIN_SIMILARITY`, or a full-text match of every word of the query (ADR-0030).
+
 **Abstention**
 The system declining to answer because no retrieved Chunk passes the retrieval cutoff, or the documents do not contain the answer. Shown as "Not found in your documents".
 

@@ -30,14 +30,14 @@ FM-36 to FM-50 are limits of the Markdown splitter ([ADR-0029](adr/0029-langchai
 | FM-22 | Duplicate scheduled job | Skipped via `job_runs` idempotency key | `backend/tests/failure_modes/test_fm22_duplicate_scheduled_job.py` |
 | FM-23 | Stale scheduled job (worker was down) | Skipped (expiration / `scheduled_at` check) | `backend/tests/failure_modes/test_fm23_stale_scheduled_job.py` |
 | FM-24 | Scheduler or worker down | `/readyz` reports degraded: `consumers` when a queue has no consumer, `scheduled_jobs` when a Job has not run for two intervals (counted from the api's start at the earliest) | `backend/tests/failure_modes/test_fm24_scheduler_or_worker_down.py` |
-| FM-25 | No chunk passes the retrieval cutoff | Answer Status "Not found" | |
-| FM-26 | Answer without citations, or citing a chunk not retrieved | Answer Status "Unsupported" with warning | |
-| FM-27 | Prompt injection inside a Document | Treated as data; instructions not followed | |
+| FM-25 | No chunk passes the retrieval cutoff ([ADR-0030](adr/0030-retrieval-cutoff-on-similarity-or-keyword-match.md)) | Answer Status "Not found", without calling the chat model | `backend/tests/failure_modes/test_fm25_nothing_passes_the_retrieval_cutoff.py` |
+| FM-26 | Answer without citations, or citing a chunk not retrieved | Answer Status "Unsupported" with warning | `backend/tests/failure_modes/test_fm26_answer_without_valid_citations.py` |
+| FM-27 | Prompt injection inside a Document | Treated as data: the instructions never change and the Document's text stays inside its escaped source element; an Answer that follows it without citing is "Unsupported". Whether a model resists is measured by the evaluations | `backend/tests/failure_modes/test_fm27_prompt_injection_in_a_document.py` |
 | FM-28 | Document deleted while an answer citing it is streaming | Answer completes; citation shown as "Deleted document" | |
 | FM-29 | Conversation cites a deleted Document | "Deleted document" label and "Ask again" alert | |
 | FM-30 | A step of Document deletion fails | Whole deletion rolled back | `backend/tests/failure_modes/test_fm30_document_deletion_rolled_back.py` |
 | FM-31 | Per-IP rate limit exceeded | HTTP 429 with a clear message | `backend/tests/failure_modes/test_fm31_rate_limit_exceeded.py` |
-| FM-32 | Gemini quota exhausted during a Question | Clear message: "The AI service quota is exhausted, try again later" | |
+| FM-32 | Gemini quota exhausted during a Question (chat model or query embedding) | Clear message: "The AI service quota is exhausted, try again later" (HTTP 503 `ai_quota_exhausted`); nothing stored | `backend/tests/failure_modes/test_fm32_ai_quota_exhausted_during_a_question.py` |
 | FM-33 | Streaming client disconnects and reconnects | Stream resumes from the replay buffer | |
 | FM-34 | Published message is unroutable (missing queue) | Publisher raises an error; nothing is lost silently | `backend/tests/failure_modes/test_fm34_unroutable_message.py` |
 | FM-35 | Database unreachable when the api checks its readiness | `/readyz` answers 503 `degraded` naming the database; `/healthz` stays 200 | `backend/tests/failure_modes/test_fm35_readyz_database_unavailable.py` |

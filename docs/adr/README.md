@@ -33,3 +33,4 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0027](0027-direct-pushes-to-main-without-a-ruleset.md) | Direct pushes to main without a ruleset | accepted |
 | [0028](0028-per-ip-rate-limits-in-the-api.md) | Per-IP rate limits in the api | accepted |
 | [0029](0029-langchain-markdown-splitting-and-unsupported-markdown.md) | LangChain Markdown splitting and rejection of unsupported Markdown | accepted |
+| [0030](0030-retrieval-cutoff-on-similarity-or-keyword-match.md) | Retrieval cutoff on similarity or keyword match | accepted |

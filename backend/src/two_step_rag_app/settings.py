@@ -134,7 +134,39 @@ class StuckDocumentSettings(_Settings):
         return timedelta(seconds=self.documents_stuck_after_seconds)
 
 
-class ApiSettings(DatabaseSettings, BrokerSettings, StuckDocumentSettings, ScheduleSettings):
+class EmbeddingSettings(_Settings):
+    """The Gemini API, which embeds Chunks and Questions (`GOOGLE_API_KEY`, ADR-0006)."""
+
+    google_api_key: SecretStr
+
+
+DEFAULT_CHAT_MODEL = "google_genai:gemini-3.5-flash-lite"
+
+
+class QuestionSettings(_Settings):
+    """Answering Questions: the chat model, the retrieval cutoff and tracing (ADR-0007, 0030)."""
+
+    chat_model: str = Field(default=DEFAULT_CHAT_MODEL, min_length=1)
+    """`<provider>:<model>` for LangChain's `init_chat_model`; the provider's integration package
+    must be installed and its credentials set (for `google_genai`, `GOOGLE_API_KEY`)."""
+    retrieval_min_similarity: float = Field(default=0.6, ge=0, le=1)
+    """Cosine similarity a Chunk needs to pass the retrieval cutoff, unless it matches the
+    Question's words in full-text search (ADR-0030)."""
+    retrieval_top_k: int = Field(default=6, ge=1, le=20)
+    """Chunks given to the chat model at most."""
+    langsmith_tracing: bool = False
+    """Send traces of the RAG graph to LangSmith (ADR-0019); the other `LANGSMITH_*` variables
+    are read by the LangSmith client."""
+
+
+class ApiSettings(
+    DatabaseSettings,
+    BrokerSettings,
+    StuckDocumentSettings,
+    ScheduleSettings,
+    EmbeddingSettings,
+    QuestionSettings,
+):
     """The api service (`API_*`, `READINESS_*`, `FORWARDED_ALLOW_IPS`, `RATE_LIMIT_*`, ...)."""
 
     api_host: str = "0.0.0.0"  # noqa: S104 - the api listens on every interface of its container
@@ -146,12 +178,6 @@ class ApiSettings(DatabaseSettings, BrokerSettings, StuckDocumentSettings, Sched
     """Requests per client address to any `/api` route."""
     rate_limit_uploads: RateLimit = "30/minute"
     """Requests per client address that upload, confirm, replace or retry Documents."""
-
-
-class EmbeddingSettings(_Settings):
-    """The Gemini API, which embeds Chunks (`GOOGLE_API_KEY`, ADR-0006)."""
-
-    google_api_key: SecretStr
 
 
 class WorkerSettings(

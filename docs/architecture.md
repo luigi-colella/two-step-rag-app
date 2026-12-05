@@ -142,4 +142,15 @@ flowchart LR
   val --> st[Supported / Unsupported / Not found]
 ```
 
-Answer statuses: [ADR-0008](adr/0008-deterministic-answer-reliability-signals.md). Streaming: [ADR-0017](adr/0017-streaming-with-langchain-event-streaming.md).
+The graph (`two_step_rag_app.rag`, [ADR-0007](adr/0007-two-step-rag-with-langgraph.md)) is a LangGraph `StateGraph` with at most two LLM calls per Question:
+
+1. **rewrite** runs only when the Conversation has earlier turns. It sends the last three turns and the Question to the chat model and gets back a standalone query. It is tagged `nostream`, so its tokens never reach the user.
+2. **retrieve** runs hybrid search with the retrieval cutoff ([ADR-0030](adr/0030-retrieval-cutoff-on-similarity-or-keyword-match.md)): 20 candidates from the vector search and 20 from full-text search; a vector result passes if its cosine similarity is at least `RETRIEVAL_MIN_SIMILARITY` (0.60), every full-text result passes; reciprocal rank fusion orders them and at most `RETRIEVAL_TOP_K` (6) Chunks of `indexed` Documents are kept. If none is left, **abstain** answers "Not found in your documents." without calling the model.
+3. **generate** sends the Chunks to the chat model as numbered, escaped `<source>` elements inside the user message; the system message declares them data, never instructions. The model cites them with `[n]` markers, or replies exactly "Not found in your documents." when they lack the answer.
+4. The Answer Status follows from the markers ([ADR-0008](adr/0008-deterministic-answer-reliability-signals.md)): the abstention message is **Not found**; at least one marker and every marker numbering a source is **Supported**; anything else is **Unsupported**. Markers may be single (`[1]`), adjacent (`[1][3]`) or grouped (`[1, 3]`).
+
+Both `generate` and `abstain` end with an `answer` event on LangGraph's custom stream channel: the status, the model name and every Citation (marker, Chunk and Document ids, title, heading path, excerpt). Streaming: [ADR-0017](adr/0017-streaming-with-langchain-event-streaming.md).
+
+The chat model is `CHAT_MODEL` (default `google_genai:gemini-3.5-flash-lite`), built with LangChain's `init_chat_model` when the api starts, so an unknown provider or a missing integration package stops the api at once. Queries are embedded with the same Gemini embeddings as the Chunks.
+
+**Conversations.** A Question and its Answer are stored together once the graph has answered, in one transaction, with the Answer's Citations (`conversations`, `messages`, `citations`; no LangGraph checkpointer). A new Conversation is titled with the first line of its first Question. The cited Documents are locked against deletion until the commit (`FOR KEY SHARE`); a Citation of a Document deleted meanwhile is stored as a deleted-document Citation. A Question the graph could not answer is not stored: an exhausted AI quota is reported as "The AI service quota is exhausted, try again later" (FM-32). Runs are traced to LangSmith only when `LANGSMITH_TRACING` is `true` ([ADR-0019](adr/0019-observability-with-langsmith.md)).

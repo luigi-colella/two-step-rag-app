@@ -10,11 +10,14 @@ from typing import Any
 
 import httpx
 from conftest import serve
+from langchain_core.embeddings import DeterministicFakeEmbedding
+from langchain_core.language_models import GenericFakeChatModel
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.app import create_app
+from two_step_rag_app.db.models import EMBEDDING_DIMENSIONS
 from two_step_rag_app.messaging.dead_letters import DeadLetter
 from two_step_rag_app.messaging.jobs import IngestJob, ScheduledJob
 from two_step_rag_app.messaging.publisher import PublishError
@@ -60,7 +63,11 @@ class FakeClock:
 
 
 def api_settings(database: DatabaseSettings, **overrides: Any) -> ApiSettings:  # noqa: ANN401 - any setting
-    settings: dict[str, Any] = {"rabbitmq_password": SecretStr("unused"), **overrides}
+    settings: dict[str, Any] = {
+        "rabbitmq_password": SecretStr("unused"),
+        "google_api_key": SecretStr("unused"),
+        **overrides,
+    }
     return ApiSettings(**database.model_dump(), **settings)
 
 
@@ -77,6 +84,8 @@ async def library_api(
         api_settings(database, **settings),
         publisher=publisher if publisher is not None else FakePublisher(),
         clock=clock if clock is not None else FakeClock(),
+        chat_model=GenericFakeChatModel(messages=iter([])),
+        embeddings=DeterministicFakeEmbedding(size=EMBEDDING_DIMENSIONS),
     )
     async with serve(app) as client:
         yield client

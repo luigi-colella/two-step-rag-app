@@ -19,6 +19,11 @@ from two_step_rag_app.library.errors import (
     PendingUploadNotFoundError,
 )
 from two_step_rag_app.library.validation import Rejection, UploadRejectedError
+from two_step_rag_app.rag.errors import (
+    AiQuotaExhaustedError,
+    ConversationNotFoundError,
+    QuestionError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +53,13 @@ _LIBRARY_STATUS: dict[type[LibraryError], int] = {
 """Status of each refusal; any other one is a conflict with the Library's state (409)."""
 
 
+_QUESTION_STATUS: dict[type[QuestionError], int] = {
+    ConversationNotFoundError: status.HTTP_404_NOT_FOUND,
+    AiQuotaExhaustedError: status.HTTP_503_SERVICE_UNAVAILABLE,
+}
+"""Status of each Question not answered; any other one is a server error (500)."""
+
+
 def _error(
     status_code: int, body: ErrorBody, headers: dict[str, str] | None = None
 ) -> JSONResponse:
@@ -63,6 +75,12 @@ async def _library_error(_request: Request, error: Exception) -> JSONResponse:
         )
     status_code = _LIBRARY_STATUS.get(type(error), status.HTTP_409_CONFLICT)
     return _error(status_code, ErrorBody(code=error.code, message=error.message, document=document))
+
+
+async def _question_error(_request: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, QuestionError)  # noqa: S101 - registered for this type only
+    status_code = _QUESTION_STATUS.get(type(error), status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return _error(status_code, ErrorBody(code=error.code, message=error.message))
 
 
 async def _upload_rejected(_request: Request, error: Exception) -> JSONResponse:
@@ -97,8 +115,9 @@ async def _database_error(_request: Request, error: Exception) -> JSONResponse:
 
 
 def install_error_handlers(app: FastAPI) -> None:
-    """Answer refusals, rate limits and database errors with an `ErrorBody`."""
+    """Answer refusals, unanswered Questions, rate limits and database errors with a body."""
     app.add_exception_handler(LibraryError, _library_error)
+    app.add_exception_handler(QuestionError, _question_error)
     app.add_exception_handler(UploadRejectedError, _upload_rejected)
     app.add_exception_handler(RateLimitExceededError, _rate_limited)
     app.add_exception_handler(DBAPIError, _database_error)

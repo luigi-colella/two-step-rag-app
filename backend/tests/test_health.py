@@ -75,8 +75,14 @@ async def test_readyz_treats_a_slow_check_as_unavailable() -> None:
 
 def _api_settings(database: DatabaseSettings, broker: BrokerSettings | None = None) -> ApiSettings:
     if broker is None:
-        return ApiSettings(**database.model_dump(), rabbitmq_password=SecretStr("unused"))
-    return ApiSettings(**database.model_dump(), **broker.model_dump())
+        return ApiSettings(
+            **database.model_dump(),
+            rabbitmq_password=SecretStr("unused"),
+            google_api_key=SecretStr("unused"),
+        )
+    return ApiSettings(
+        **database.model_dump(), **broker.model_dump(), google_api_key=SecretStr("unused")
+    )
 
 
 async def _ignore(_message: AbstractIncomingMessage) -> None:

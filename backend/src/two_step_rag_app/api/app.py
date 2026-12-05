@@ -4,6 +4,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from langchain.chat_models import init_chat_model
+from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.documents import library_router
@@ -16,14 +19,39 @@ from two_step_rag_app.api.health import (
 )
 from two_step_rag_app.api.rate_limit import RateLimit, rate_limiter
 from two_step_rag_app.clock import Clock, utc_now
+from two_step_rag_app.ingestion.embeddings import gemini_embeddings
 from two_step_rag_app.library.service import Library
 from two_step_rag_app.logs import RequestIdMiddleware
 from two_step_rag_app.messaging.publisher import IngestPublisher
 from two_step_rag_app.messaging.rabbitmq import RabbitIngestPublisher, RabbitMQ
+from two_step_rag_app.rag.conversations import Conversations
+from two_step_rag_app.rag.graph import build_rag_graph
+from two_step_rag_app.rag.retrieval import ChunkRetriever
 from two_step_rag_app.settings import ApiSettings
 
 API_PREFIX = "/api"
 """Prefix of every route that Caddy proxies to the api."""
+
+
+def model_display_name(chat_model: str) -> str:
+    """Return the model's name without its provider, as shown to the user."""
+    _provider, separator, model = chat_model.partition(":")
+    return model if separator else chat_model
+
+
+GEMINI_PROVIDER = "google_genai"
+
+
+def chat_model_from(settings: ApiSettings) -> BaseChatModel:
+    """Build `settings.chat_model`; raise if the provider or its package is unknown.
+
+    A Gemini model gets `GOOGLE_API_KEY` from the settings; other providers read their own
+    credentials from the environment.
+    """
+    provider, _separator, _model = settings.chat_model.partition(":")
+    if provider == GEMINI_PROVIDER:
+        return init_chat_model(settings.chat_model, api_key=settings.google_api_key)
+    return init_chat_model(settings.chat_model)
 
 
 def create_app(
@@ -31,14 +59,23 @@ def create_app(
     *,
     publisher: IngestPublisher | None = None,
     clock: Clock = utc_now,
+    chat_model: BaseChatModel | None = None,
+    embeddings: Embeddings | None = None,
 ) -> FastAPI:
     """Build the application; its connections are closed at shutdown.
 
     `/readyz` checks the database and that the scheduled Jobs run. Ingest jobs go to RabbitMQ,
     and `/readyz` then also checks the broker and that the worker consumes every queue, unless
-    `publisher` replaces it (tests).
+    `publisher` replaces it (tests). Questions are answered by `settings.chat_model`, built
+    here so that a wrong model setting stops the api at start, unless `chat_model` replaces it;
+    `embeddings` replaces the Gemini embeddings. The `Conversations` service is
+    `app.state.conversations`.
     """
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    if chat_model is None:
+        chat_model = chat_model_from(settings)
+    if embeddings is None:
+        embeddings = gemini_embeddings(settings.google_api_key)
     checks: dict[str, ReadinessCheck] = {"database": database_check(engine)}
     broker: RabbitMQ | None = None
     if publisher is None:
@@ -47,11 +84,25 @@ def create_app(
         checks["broker"] = broker.check
         checks["consumers"] = broker.check_consumers
     checks["scheduled_jobs"] = scheduled_jobs_check(engine, settings.intervals, clock, clock())
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
     library = Library(
-        async_sessionmaker(engine, expire_on_commit=False),
+        sessions,
         publisher,
         stuck_after=settings.documents_stuck_after,
         clock=clock,
+    )
+    retriever = ChunkRetriever(
+        engine,
+        embeddings,
+        min_similarity=settings.retrieval_min_similarity,
+        top_k=settings.retrieval_top_k,
+    )
+    conversations = Conversations(
+        sessions,
+        build_rag_graph(
+            chat_model, retriever.retrieve, model_name=model_display_name(settings.chat_model)
+        ),
+        tracing=settings.langsmith_tracing,
     )
     limiter = rate_limiter()
 
@@ -69,6 +120,7 @@ def create_app(
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
     )
+    app.state.conversations = conversations
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(

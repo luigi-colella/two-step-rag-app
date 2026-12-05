@@ -77,6 +77,16 @@ services:
       RATE_LIMIT_API: ${RATE_LIMIT_API:-}
       RATE_LIMIT_UPLOADS: ${RATE_LIMIT_UPLOADS:-}
       DOCUMENTS_STUCK_AFTER_SECONDS: ${DOCUMENTS_STUCK_AFTER_SECONDS:-}
+      # The api embeds Questions and answers them with the chat model (ADR-0006, ADR-0030).
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY in .env}
+      CHAT_MODEL: ${CHAT_MODEL:-}
+      RETRIEVAL_MIN_SIMILARITY: ${RETRIEVAL_MIN_SIMILARITY:-}
+      RETRIEVAL_TOP_K: ${RETRIEVAL_TOP_K:-}
+      # LangSmith tracing, off unless enabled (ADR-0019); the EU region by default.
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://eu.api.smith.langchain.com}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-}
     healthcheck:
       test:
         - CMD

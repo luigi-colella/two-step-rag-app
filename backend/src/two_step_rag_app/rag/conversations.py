@@ -1,0 +1,175 @@
+"""Conversations: Questions answered by the RAG graph and stored in our tables (ADR-0007).
+
+A Question and its Answer are stored together, with the Answer's Citations, once the graph has
+answered; a Question that fails is not stored. Conversations live in the `conversations`,
+`messages` and `citations` tables, not in a LangGraph checkpointer.
+"""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from langsmith import Client, tracing_context  # pyright: ignore[reportUnknownVariableType] - a Mapping parameter is not parameterized
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from two_step_rag_app.db.models import (
+    Citation,
+    Conversation,
+    Document,
+    Message,
+    MessageKind,
+)
+from two_step_rag_app.rag.errors import (
+    AiQuotaExhaustedError,
+    ConversationNotFoundError,
+    is_quota_exhausted,
+)
+from two_step_rag_app.rag.graph import GraphAnswer, RagGraph
+from two_step_rag_app.rag.prompts import Turn
+
+HISTORY_TURNS = 3
+"""Earlier turns that the rewrite step sees."""
+
+MAX_TITLE_LENGTH = 100
+"""Characters of the first Question kept as the Conversation's title."""
+
+
+@dataclass(frozen=True)
+class AnsweredQuestion:
+    """A Question and its Answer, as stored."""
+
+    conversation_id: uuid.UUID
+    question_id: uuid.UUID
+    answer_id: uuid.UUID
+    answer: GraphAnswer
+
+
+def conversation_title(question: str) -> str:
+    """Return the first line of the Question, shortened to `MAX_TITLE_LENGTH` characters."""
+    line = question.strip().split("\n", 1)[0].strip()
+    return line if len(line) <= MAX_TITLE_LENGTH else f"{line[: MAX_TITLE_LENGTH - 1]}…"
+
+
+def _turns(messages: Sequence[Message]) -> list[Turn]:
+    """Pair each Question with the Answer that follows it; unanswered Questions are dropped."""
+    turns: list[Turn] = []
+    question: str | None = None
+    for message in messages:
+        if message.kind is MessageKind.QUESTION:
+            question = message.content
+        elif question is not None:
+            turns.append(Turn(question, message.content))
+            question = None
+    return turns
+
+
+class Conversations:
+    """Answers Questions in Conversations and stores them."""
+
+    def __init__(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        graph: RagGraph,
+        *,
+        tracing: bool = False,
+        tracing_client: Client | None = None,
+    ) -> None:
+        """Answer with `graph`; trace its runs to LangSmith only if `tracing` (ADR-0019).
+
+        `tracing_client` replaces the client configured by the `LANGSMITH_*` variables.
+        """
+        self._sessions = sessions
+        self._graph = graph
+        self._tracing = tracing
+        self._tracing_client = tracing_client
+
+    async def history(self, conversation_id: uuid.UUID) -> list[Turn]:
+        """Return the last `HISTORY_TURNS` turns of the Conversation, oldest first."""
+        question_first = case((Message.kind == MessageKind.QUESTION, 0), else_=1)
+        async with self._sessions() as session:
+            if await session.get(Conversation, conversation_id) is None:
+                raise ConversationNotFoundError
+            latest = await session.scalars(
+                select(Message)
+                .where(Message.conversation_id == conversation_id)
+                .order_by(Message.created_at.desc(), question_first.desc())
+                .limit(2 * HISTORY_TURNS + 1)
+            )
+            return _turns(list(latest)[::-1])[-HISTORY_TURNS:]
+
+    async def ask(
+        self, question: str, conversation_id: uuid.UUID | None = None
+    ) -> AnsweredQuestion:
+        """Answer `question`, in a new Conversation unless `conversation_id` names one; store it.
+
+        Raise `ConversationNotFoundError` for an unknown Conversation and
+        `AiQuotaExhaustedError` when the AI service has no quota left.
+        """
+        history = [] if conversation_id is None else await self.history(conversation_id)
+        try:
+            with tracing_context(enabled=self._tracing, client=self._tracing_client):
+                state = await self._graph.ainvoke({"question": question, "history": history})
+        except Exception as error:
+            if is_quota_exhausted(error):
+                raise AiQuotaExhaustedError from error
+            raise
+        return await self.save(question, state["answer"], conversation_id)
+
+    async def save(
+        self, question: str, answer: GraphAnswer, conversation_id: uuid.UUID | None = None
+    ) -> AnsweredQuestion:
+        """Store a Question with its Answer and Citations in one transaction.
+
+        A Citation of a Document deleted meanwhile is stored as a deleted-document Citation
+        (FM-28): the cited Documents are locked against deletion until the commit.
+        """
+        async with self._sessions.begin() as session:
+            if conversation_id is None:
+                conversation = Conversation(title=conversation_title(question))
+                session.add(conversation)
+                await session.flush()
+                conversation_id = conversation.id
+            elif await session.get(Conversation, conversation_id) is None:
+                raise ConversationNotFoundError
+            question_message = Message(
+                conversation_id=conversation_id, kind=MessageKind.QUESTION, content=question
+            )
+            answer_message = Message(
+                conversation_id=conversation_id,
+                kind=MessageKind.ANSWER,
+                content=answer.content,
+                answer_status=answer.status,
+                model_name=answer.model_name,
+            )
+            session.add_all([question_message, answer_message])
+            await session.flush()
+            session.add_all(await self._citations(session, answer_message.id, answer))
+        return AnsweredQuestion(conversation_id, question_message.id, answer_message.id, answer)
+
+    @staticmethod
+    async def _citations(
+        session: AsyncSession, message_id: uuid.UUID, answer: GraphAnswer
+    ) -> list[Citation]:
+        cited = {cited.chunk.document_id for cited in answer.citations}
+        existing = set(
+            await session.scalars(
+                select(Document.id).where(Document.id.in_(cited)).with_for_update(key_share=True)
+            )
+        )
+        citations: list[Citation] = []
+        for cited_chunk in answer.citations:
+            chunk = cited_chunk.chunk
+            kept = chunk.document_id in existing
+            citations.append(
+                Citation(
+                    message_id=message_id,
+                    marker=cited_chunk.marker,
+                    chunk_id=chunk.chunk_id,
+                    document_id=chunk.document_id if kept else None,
+                    excerpt=chunk.content if kept else None,
+                    heading_path=chunk.heading_path if kept else None,
+                    document_deleted_at=None if kept else func.now(),
+                )
+            )
+        return citations

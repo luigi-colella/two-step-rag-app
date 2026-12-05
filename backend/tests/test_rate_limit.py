@@ -43,9 +43,17 @@ def test_the_settings_accept_only_rate_limit_notation() -> None:
     secret = SecretStr("x")
 
     settings = ApiSettings(
-        postgres_password=secret, rabbitmq_password=secret, rate_limit_api="10 per second"
+        postgres_password=secret,
+        rabbitmq_password=secret,
+        google_api_key=secret,
+        rate_limit_api="10 per second",
     )
 
     assert (settings.rate_limit_api, settings.rate_limit_uploads) == ("10 per second", "30/minute")
     with pytest.raises(ValidationError, match="not a rate limit such as '30/minute'"):
-        ApiSettings(postgres_password=secret, rabbitmq_password=secret, rate_limit_uploads="often")
+        ApiSettings(
+            postgres_password=secret,
+            rabbitmq_password=secret,
+            google_api_key=secret,
+            rate_limit_uploads="often",
+        )

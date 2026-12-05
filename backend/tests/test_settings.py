@@ -12,6 +12,7 @@ from two_step_rag_app.settings import (
     BrokerSettings,
     DatabaseSettings,
     HeartbeatSettings,
+    QuestionSettings,
     SchedulerSettings,
     ScheduleSettings,
     StuckDocumentSettings,
@@ -52,6 +53,7 @@ def test_from_env_reads_upper_case_variables(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
     monkeypatch.setenv("RABBITMQ_HOST", "rabbitmq")
     monkeypatch.setenv("RABBITMQ_PASSWORD", "mq-secret")
+    monkeypatch.setenv("GOOGLE_API_KEY", "gemini-secret")
     monkeypatch.setenv("READINESS_TIMEOUT_SECONDS", "0.5")
 
     settings = ApiSettings.from_env()
@@ -95,7 +97,7 @@ def test_the_worker_needs_the_gemini_key_and_bounds_its_ingestion(
     assert (settings.ingest_concurrency, settings.ingest_max_attempts) == (1, 5)
     assert settings.ingest_timeout_seconds == 300
     assert settings.rabbitmq_timeout_seconds == 10
-    assert "google_api_key" not in ApiSettings.model_fields
+    assert "google_api_key" not in SchedulerSettings.model_fields
 
 
 def test_heartbeat_defaults_to_a_file_in_the_temporary_directory() -> None:
@@ -148,3 +150,54 @@ def test_every_service_shares_the_schedule_and_api_and_worker_the_stuck_threshol
     assert issubclass(ApiSettings, StuckDocumentSettings)
     assert issubclass(WorkerSettings, StuckDocumentSettings)
     assert StuckDocumentSettings().documents_stuck_after == timedelta(minutes=15)
+
+
+def test_the_api_needs_the_gemini_key_and_answers_with_a_light_gemini_model_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
+    monkeypatch.setenv("RABBITMQ_PASSWORD", "mq-secret")
+    with pytest.raises(ValidationError, match="google_api_key"):
+        ApiSettings.from_env()
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "gemini-secret")
+    settings = ApiSettings.from_env()
+
+    assert settings.chat_model == "google_genai:gemini-3.5-flash-lite"
+    assert settings.retrieval_min_similarity == pytest.approx(0.6)
+    assert settings.retrieval_top_k == 6
+    assert settings.langsmith_tracing is False
+
+
+def test_the_chat_model_the_cutoff_and_tracing_can_be_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAT_MODEL", "anthropic:claude-model")
+    monkeypatch.setenv("RETRIEVAL_MIN_SIMILARITY", "0.7")
+    monkeypatch.setenv("RETRIEVAL_TOP_K", "4")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+
+    settings = QuestionSettings.from_env()
+
+    assert settings.chat_model == "anthropic:claude-model"
+    assert settings.retrieval_min_similarity == pytest.approx(0.7)
+    assert settings.retrieval_top_k == 4
+    assert settings.langsmith_tracing is True
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("RETRIEVAL_MIN_SIMILARITY", "1.1"),
+        ("RETRIEVAL_MIN_SIMILARITY", "-0.1"),
+        ("RETRIEVAL_TOP_K", "0"),
+        ("RETRIEVAL_TOP_K", "21"),
+    ],
+)
+def test_the_retrieval_settings_are_bounded(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ValidationError, match=variable.lower()):
+        QuestionSettings.from_env()
