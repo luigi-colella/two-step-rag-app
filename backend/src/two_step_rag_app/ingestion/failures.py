@@ -1,7 +1,8 @@
 """Which ingestion failures are worth retrying, and what the user reads when one is final.
 
-Only a refusal of the request itself is permanent: the embedding service answered with a client
-error other than a timeout (408) or a rate limit (429). Every other failure (rate limits,
+A failure is permanent when retrying cannot change it: the text holds Markdown that the splitter
+does not handle (ADR-0029), or the embedding service refused the request with a client error
+other than a timeout (408) or a rate limit (429). Every other failure (rate limits,
 server errors, timeouts, an unreachable database or broker, an unexpected error) is transient
 and retried with backoff a bounded number of times (ADR-0015).
 """
@@ -10,7 +11,15 @@ from http import HTTPStatus
 
 from google.genai.errors import APIError
 
+from two_step_rag_app.ingestion.markdown_support import UnsupportedMarkdownError, describe
+
 RETRYABLE_CLIENT_ERRORS = frozenset({HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS})
+
+UNSUPPORTED_REASON = (
+    "This document contains Markdown that is not supported yet: {elements}. Delete it, change "
+    "these parts of the file and upload it again."
+)
+"""The Document's failure reason when its text cannot be split (ADR-0029)."""
 
 REJECTED_REASON = "The embedding service refused this document: {message}"
 """The Document's failure reason after a permanent failure, with the service's explanation."""
@@ -26,10 +35,12 @@ MAX_MESSAGE_LENGTH = 300
 def permanent_failure_reason(error: BaseException) -> str | None:
     """Return the failure reason when retrying cannot help, `None` for a transient failure.
 
-    Retrying cannot help when the embedding service refused the request.
+    Retrying cannot help when the text cannot be split or the embedding service refused it.
     """
     cause: BaseException | None = error
     while cause is not None:
+        if isinstance(cause, UnsupportedMarkdownError):
+            return UNSUPPORTED_REASON.format(elements=describe(cause.elements))
         if isinstance(cause, APIError):
             client_error = HTTPStatus.BAD_REQUEST <= cause.code < HTTPStatus.INTERNAL_SERVER_ERROR
             if not client_error or cause.code in RETRYABLE_CLIENT_ERRORS:

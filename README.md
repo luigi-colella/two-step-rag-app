@@ -6,7 +6,7 @@ Ask questions in natural language about your Markdown documents. Upload files, c
 
 ## Current scope
 
-- Markdown files only (`.md`, `.markdown`, UTF-8, up to 5 MB), English content and questions.
+- Markdown files only (`.md`, `.markdown`, UTF-8, up to 5 MB), English content and questions. Plain-text Markdown for now: files with code blocks, tables, HTML or other unsupported elements are rejected at upload ([FM-36 to FM-50](docs/failure-modes.md)).
 - One shared document library; a single user; **no authentication** — restrict network access when deploying.
 - Every answer carries an Answer Status: **Supported**, **Unsupported** or **Not found**.
 

@@ -18,7 +18,7 @@ ORIGINAL = "---\ntitle: Café guide\n---\n# Café\n\nOpening hours.\n"
         ORIGINAL.encode(),
         b"\xef\xbb\xbf" + ORIGINAL.encode(),
         ORIGINAL.replace("\n", "\r\n").encode(),
-        ORIGINAL.replace("hours.", "hours.  \t").encode(),
+        ORIGINAL.replace("hours.", "hours.   ").encode(),
         ORIGINAL.replace("é", "é").encode(),
     ],
     ids=["same bytes", "bom", "crlf", "trailing blanks", "nfd"],

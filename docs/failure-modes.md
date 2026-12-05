@@ -2,6 +2,8 @@
 
 Every failure mode the system handles, with the test that proves it ([ADR-0025](adr/0025-quality-gates-with-pre-push-as-the-blocking-gate.md)). A new failure mode gets a row and a test in the same commit. "Test" is filled in when the test lands; an empty cell means the mode is not covered yet.
 
+FM-36 to FM-50 are limits of the Markdown splitter ([ADR-0029](adr/0029-langchain-markdown-splitting-and-unsupported-markdown.md)), recorded so that a later phase can lift them. A rejection names each kind of element with its lines in the uploaded file, as in: "This file contains Markdown that is not supported yet: fenced code block (line 5), table (lines 12, 30). Remove or rewrite these parts and upload the file again." Below it is written "Rejected (unsupported Markdown)".
+
 | ID | Failure mode | Expected behaviour | Test |
 |---|---|---|---|
 | FM-01 | File extension is not `.md`/`.markdown` | Rejected: "Not a Markdown file" | `backend/tests/failure_modes/test_fm01_not_markdown.py` |
@@ -12,10 +14,10 @@ Every failure mode the system handles, with the test that proves it ([ADR-0025](
 | FM-06 | Same content as an existing Document (incl. CRLF, BOM, trailing-space, NFC variants) | Rejected: "Same content as X" | `backend/tests/failure_modes/test_fm06_duplicate_content.py` |
 | FM-07 | Two identical uploads at the same time | Exactly one accepted | `backend/tests/failure_modes/test_fm07_concurrent_identical_uploads.py` |
 | FM-08 | `<script>` in raw HTML | Pending Upload; removed after confirmation | `backend/tests/failure_modes/test_fm08_script_in_raw_html.py` |
-| FM-09 | `<script>` inside a code block or inline code | Left untouched, no confirmation | `backend/tests/failure_modes/test_fm09_script_in_code.py` |
+| FM-09 | `<script>` inside inline code | Left untouched, no confirmation (inside a code block: rejected, FM-36) | `backend/tests/failure_modes/test_fm09_script_in_code.py` |
 | FM-10 | Unclosed `<script>` | Confirmation states the number of lines removed | `backend/tests/failure_modes/test_fm10_unclosed_script.py` |
 | FM-11 | Confirmation after the Pending Upload expired | Rejected: "Upload expired, please upload again" | `backend/tests/failure_modes/test_fm11_expired_pending_upload.py` |
-| FM-12 | Invalid YAML front matter | Treated as text; upload proceeds | `backend/tests/failure_modes/test_fm12_invalid_front_matter.py` |
+| FM-12 | Invalid YAML front matter | Treated as text; upload proceeds if that text is supported Markdown (a closing `---` right under a line makes a setext heading, FM-39) | `backend/tests/failure_modes/test_fm12_invalid_front_matter.py` |
 | FM-13 | Gemini returns 429 or times out during ingestion | Retried with backoff; `failed` after max attempts | `backend/tests/failure_modes/test_fm13_transient_embedding_failure.py` |
 | FM-14 | Gemini rejects content permanently | `failed` with reason, no retry | `backend/tests/failure_modes/test_fm14_permanent_embedding_failure.py` |
 | FM-15 | Database unavailable during ingestion | Retried with backoff; if still down after the last attempt the job is requeued, dead-lettered by the delivery limit, and reconciled later | `backend/tests/failure_modes/test_fm15_database_unavailable_during_ingestion.py` |
@@ -39,3 +41,18 @@ Every failure mode the system handles, with the test that proves it ([ADR-0025](
 | FM-33 | Streaming client disconnects and reconnects | Stream resumes from the replay buffer | |
 | FM-34 | Published message is unroutable (missing queue) | Publisher raises an error; nothing is lost silently | `backend/tests/failure_modes/test_fm34_unroutable_message.py` |
 | FM-35 | Database unreachable when the api checks its readiness | `/readyz` answers 503 `degraded` naming the database; `/healthz` stays 200 | `backend/tests/failure_modes/test_fm35_readyz_database_unavailable.py` |
+| FM-36 | Fenced or indented code block | Rejected (unsupported Markdown): the splitter strips code indentation and reads `#` lines as headings | `backend/tests/failure_modes/test_fm36_code_block.py` |
+| FM-37 | Table | Rejected (unsupported Markdown): a table cut between rows loses its header | `backend/tests/failure_modes/test_fm37_table.py` |
+| FM-38 | HTML block or HTML comment (a block made only of a `<script>` goes through FM-08) | Rejected (unsupported Markdown): the splitter reads `#` lines inside it as headings | `backend/tests/failure_modes/test_fm38_html_block.py` |
+| FM-39 | Setext heading (underlined with `===` or `---`) | Rejected (unsupported Markdown): the splitter does not see the heading | `backend/tests/failure_modes/test_fm39_underlined_heading.py` |
+| FM-40 | Heading inside a block quote or a list | Rejected (unsupported Markdown): the splitter does not see the heading | `backend/tests/failure_modes/test_fm40_nested_heading.py` |
+| FM-41 | Nested list, or list item with more than one block | Rejected (unsupported Markdown): the splitter flattens the list | `backend/tests/failure_modes/test_fm41_complex_list.py` |
+| FM-42 | Link reference definition (`[id]: url`) | Rejected (unsupported Markdown): the definition ends up in a Chunk apart from the link | `backend/tests/failure_modes/test_fm42_link_reference_definition.py` |
+| FM-43 | Character that is not printable: tab, no-break or ideographic space, zero-width joiner or non-joiner, control character | Rejected (unsupported Markdown), naming the character: the splitter removes it, joining words and breaking emoji sequences and Persian or Indic spelling | `backend/tests/failure_modes/test_fm43_removed_character.py` |
+| FM-44 | Syntax outside CommonMark (footnotes, math, admonitions) | Read as plain text and indexed as written | `backend/tests/failure_modes/test_fm44_syntax_outside_commonmark.py` |
+| FM-45 | Split that would lose, add or move text (a case no rule above foresees) | At upload: rejected (unsupported Markdown), naming the line where the text first differs. At ingestion: Document `failed` with the same explanation, no retry, nothing embedded | `backend/tests/failure_modes/test_fm45_split_would_change_the_text.py` |
+| FM-46 | A Chunk's text is not an exact passage of the Document | Accepted limit: lines are stripped, blank lines dropped, blocks joined with a hard line break and trailing-space hard breaks lost; a Citation cannot point to the exact lines | `backend/tests/failure_modes/test_fm46_chunk_text_is_not_the_exact_passage.py` |
+| FM-47 | Heading with inline Markdown or a closing `#` sequence | Accepted limit: the heading path holds the heading as written (``Using `frob` ##``) | `backend/tests/failure_modes/test_fm47_heading_path_keeps_markdown.py` |
+| FM-48 | Headings above a Chunk | Accepted limit: they are in the heading path, not in the text that is embedded | `backend/tests/failure_modes/test_fm48_heading_not_in_chunk_text.py` |
+| FM-49 | Paragraph longer than a Chunk, written on one line | Accepted limit: cut between words, possibly in the middle of a sentence | `backend/tests/failure_modes/test_fm49_long_paragraph_cut_mid_sentence.py` |
+| FM-50 | File rejected for unsupported Markdown | Accepted limit: nothing is kept (a Replace keeps the old Document); once that Markdown is supported, the user uploads the file again | `backend/tests/failure_modes/test_fm50_rejected_file_not_kept.py` |

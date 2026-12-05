@@ -64,10 +64,10 @@ Publishers use publisher confirms and `mandatory=True`: a message that the broke
 The worker (`two_step_rag_app.worker`) handles an ingest job in three steps:
 
 1. **Start.** One transaction moves the Document from `pending` (or `processing`, after a crash) to `processing` and counts the attempt in `ingest_attempts`. A Document that is `indexed` or `failed` is skipped; a Document that does not exist yet is looked for again after 2, 4 and 8 seconds, then the job is discarded.
-2. **Index.** The text is split into Chunks ([ADR-0029](adr/0029-heading-aware-chunking-with-markdown-it-py.md)), embedded with `gemini-embedding-001` in 768 dimensions ([ADR-0006](adr/0006-gemini-models-through-langchain.md)) and written to `chunks` by `PGVectorStore` (with `content_tsv` for full-text search) through LangChain's indexing API and `SQLRecordManager` ([ADR-0009](adr/0009-pgvectorstore-hybrid-search-and-indexing.md)). A Chunk's id is derived from the SHA-256 of its text and metadata, and the record manager's group is the Document id, so indexing again writes nothing new. Chunk metadata: `document_id` (a column), `heading_path`, `start_line`, `end_line` (lines of `documents.content`).
+2. **Index.** The text is split into Chunks by LangChain's `MarkdownHeaderTextSplitter` and `RecursiveCharacterTextSplitter` (1,500 characters, no overlap; [ADR-0029](adr/0029-langchain-markdown-splitting-and-unsupported-markdown.md)), embedded with `gemini-embedding-001` in 768 dimensions ([ADR-0006](adr/0006-gemini-models-through-langchain.md)) and written to `chunks` by `PGVectorStore` (with `content_tsv` for full-text search) through LangChain's indexing API and `SQLRecordManager` ([ADR-0009](adr/0009-pgvectorstore-hybrid-search-and-indexing.md)). A Chunk's id is derived from the SHA-256 of its text and metadata, and the record manager's group is the Document id, so indexing again writes nothing new. Chunk metadata: `document_id` (a column) and `heading_path`. Text with Markdown the splitter does not handle, or whose split would lose or change text, is refused before anything is embedded (FM-45).
 3. **Finish.** The Document becomes `indexed`, unless it was deleted or reset by Retry meanwhile.
 
-A rejection of the content by Gemini (an HTTP client error other than 408 or 429) fails the Document at once. Any other error is transient: the job is published again with the next attempt number after an exponential backoff with jitter (10 s base, 10 min cap), and the Document fails after `INGEST_MAX_ATTEMPTS` attempts. The worker touches its heartbeat file only while its connection to the broker is up.
+Text that cannot be split (ADR-0029) or a rejection of the content by Gemini (an HTTP client error other than 408 or 429) fails the Document at once. Any other error is transient: the job is published again with the next attempt number after an exponential backoff with jitter (10 s base, 10 min cap), and the Document fails after `INGEST_MAX_ATTEMPTS` attempts. The worker touches its heartbeat file only while its connection to the broker is up.
 
 ## Documents api
 
@@ -76,7 +76,7 @@ Routes under `/api`, described in the OpenAPI document at `/api/openapi.json`. R
 | Route | Purpose |
 |---|---|
 | `GET /documents` | Every Document with its status, newest first; `retryable` marks failed and stuck ones. |
-| `POST /documents` | Upload a file: 201 with the Document, or 202 with a Pending Upload when it has `<script>` elements. A file named like an existing Document is refused (`name_conflict`) unless `keep_both` is set. |
+| `POST /documents` | Upload a file: 201 with the Document, or 202 with a Pending Upload when it has `<script>` elements. A file with Markdown that is not supported yet is refused (`unsupported_markdown`, 422). A file named like an existing Document is refused (`name_conflict`) unless `keep_both` is set. |
 | `GET /documents/{id}` | A Document with its text, front matter and the number of Answers citing it. |
 | `DELETE /documents/{id}` | Delete the Document, its Chunks and record-manager entries, and clear the excerpts of the Citations to it, in one transaction. |
 | `POST /documents/{id}/replace` | Delete the Document and upload a file in its place, in one transaction. |
@@ -96,6 +96,10 @@ sequenceDiagram
   participant W as worker
   U->>A: upload file.md
   A->>A: validate, parse, find script elements
+  A->>A: split the text without scripts
+  alt unsupported Markdown
+    A-->>U: rejected, naming elements and lines
+  end
   alt scripts found
     A->>DB: store Pending Upload (expires in 1h)
     A-->>U: confirm removal?

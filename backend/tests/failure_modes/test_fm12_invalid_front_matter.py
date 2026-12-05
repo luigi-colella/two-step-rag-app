@@ -4,7 +4,7 @@ from fakes import library_api, upload
 
 from two_step_rag_app.settings import DatabaseSettings
 
-CONTENT = "---\ntitle: [never closed\n---\n# Body\n"
+CONTENT = "---\ntitle: [never closed\n\n---\n# Body\n"
 
 
 async def test_invalid_front_matter_stays_in_the_indexed_text(database: DatabaseSettings) -> None:
@@ -16,6 +16,18 @@ async def test_invalid_front_matter_stays_in_the_indexed_text(database: Database
     assert document.json()["title"] == "broken.md"
     assert document.json()["front_matter"] is None
     assert document.json()["content"] == CONTENT
+
+
+async def test_invalid_front_matter_read_as_an_underlined_heading_is_rejected(
+    database: DatabaseSettings,
+) -> None:
+    # As text, the closing `---` right under a line underlines it as a heading (FM-39).
+    async with library_api(database) as client:
+        response = await upload(client, "broken.md", "---\ntitle: [never closed\n---\n# Body\n")
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "unsupported_markdown"
+    assert "heading underlined with === or --- (line 2)" in response.json()["message"]
 
 
 async def test_valid_front_matter_is_kept_apart_and_names_the_document(

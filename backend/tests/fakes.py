@@ -267,3 +267,19 @@ async def ingest_handler(  # noqa: PLR0913 - every collaborator of the handler c
 def ingest_body(document_id: uuid.UUID, *, attempt: int = 1, lookups: int = 0) -> bytes:
     """Write the body of an ingest message."""
     return IngestJob(document_id=document_id, attempt=attempt, lookups=lookups).encode()
+
+
+async def unsupported_markdown_message(database: DatabaseSettings, content: str) -> str:
+    """Upload `content`, check it is refused as unsupported Markdown and nothing is kept.
+
+    Return the message shown to the user.
+    """
+    async with library_api(database) as client:
+        response = await upload(client, "notes.md", content)
+        documents = await client.get("/api/documents")
+    pending_uploads = await execute(database, "SELECT count(*) FROM pending_uploads")
+    assert response.status_code == 422
+    assert response.json()["code"] == "unsupported_markdown"
+    assert documents.json() == []
+    assert pending_uploads == [(0,)]
+    return response.json()["message"]

@@ -1,10 +1,19 @@
 """From uploaded text to what a Document stores: sanitized text, Fingerprint, title."""
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
+from two_step_rag_app.ingestion.markdown_support import UnsupportedMarkdownError, describe
+from two_step_rag_app.ingestion.splitter import MarkdownSplitter
 from two_step_rag_app.library.fingerprint import fingerprint
 from two_step_rag_app.library.front_matter import FrontMatter, split_front_matter
 from two_step_rag_app.library.scripts import ScriptElement, remove_scripts
+from two_step_rag_app.library.validation import Rejection, UploadRejectedError
+
+UNSUPPORTED_MESSAGE = (
+    "This file contains Markdown that is not supported yet: {elements}. Remove or rewrite these "
+    "parts and upload the file again."
+)
 
 
 @dataclass(frozen=True)
@@ -27,9 +36,47 @@ class PreparedUpload:
         return self.front_matter.display_title(self.file_name)
 
 
+def _uploaded_line(line: int, scripts: Sequence[ScriptElement]) -> int:
+    """Return the line of the uploaded file that is `line` of the text without scripts.
+
+    Removing an element joins the lines it spans into one.
+    """
+    removed = 0
+    for element in scripts:
+        if line <= element.start_line - removed:
+            break
+        removed += element.end_line - element.start_line
+    return line + removed
+
+
+def _refuse_unsupported_markdown(
+    sanitized: str, front_matter: FrontMatter, scripts: Sequence[ScriptElement]
+) -> None:
+    """Refuse the upload if the text to index cannot be split (ADR-0029).
+
+    The splitter reads the text without front matter, as the worker does; the lines it reports
+    are turned back into lines of the uploaded file.
+    """
+    try:
+        MarkdownSplitter().split(front_matter.body)
+    except UnsupportedMarkdownError as error:
+        front_matter_lines = sanitized.count("\n") - front_matter.body.count("\n")
+        elements = [
+            replace(element, line=_uploaded_line(element.line + front_matter_lines, scripts))
+            for element in error.elements
+        ]
+        message = UNSUPPORTED_MESSAGE.format(elements=describe(elements))
+        raise UploadRejectedError(Rejection.UNSUPPORTED_MARKDOWN, message) from None
+
+
 def prepare_upload(file_name: str, size_bytes: int, text: str) -> PreparedUpload:
-    """Remove `<script>` elements, then fingerprint and split the sanitized text."""
+    """Remove `<script>` elements, then fingerprint and split the sanitized text.
+
+    Raise `UploadRejectedError` if the text holds Markdown that is not supported yet.
+    """
     removal = remove_scripts(text)
+    front_matter = split_front_matter(removal.sanitized)
+    _refuse_unsupported_markdown(removal.sanitized, front_matter, removal.elements)
     return PreparedUpload(
         file_name=file_name,
         size_bytes=size_bytes,
@@ -37,7 +84,7 @@ def prepare_upload(file_name: str, size_bytes: int, text: str) -> PreparedUpload
         scripts=removal.elements,
         sanitized=removal.sanitized,
         fingerprint=fingerprint(removal.sanitized),
-        front_matter=split_front_matter(removal.sanitized),
+        front_matter=front_matter,
     )
 
 

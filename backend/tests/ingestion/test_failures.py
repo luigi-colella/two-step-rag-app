@@ -4,6 +4,11 @@ import pytest
 from google.genai.errors import ClientError, ServerError
 
 from two_step_rag_app.ingestion.failures import permanent_failure_reason
+from two_step_rag_app.ingestion.markdown_support import (
+    TABLE,
+    UnsupportedElement,
+    UnsupportedMarkdownError,
+)
 
 
 class EmbeddingError(Exception):
@@ -46,3 +51,12 @@ def test_timeouts_rate_limits_and_server_errors_are_transient(code: int) -> None
 def test_any_other_failure_is_transient(error: Exception) -> None:
     assert permanent_failure_reason(error) is None
     assert permanent_failure_reason(_wrapped(error)) is None
+
+
+def test_markdown_that_cannot_be_split_is_permanent() -> None:
+    error = UnsupportedMarkdownError([UnsupportedElement(TABLE, 4), UnsupportedElement(TABLE, 9)])
+
+    assert permanent_failure_reason(error) == (
+        "This document contains Markdown that is not supported yet: table (lines 4, 9). "
+        "Delete it, change these parts of the file and upload it again."
+    )

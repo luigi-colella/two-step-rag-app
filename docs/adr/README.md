@@ -13,7 +13,7 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0007](0007-two-step-rag-with-langgraph.md) | Two-step RAG with LangGraph | accepted |
 | [0008](0008-deterministic-answer-reliability-signals.md) | Deterministic answer reliability signals | accepted |
 | [0009](0009-pgvectorstore-hybrid-search-and-indexing.md) | PGVectorStore hybrid search and LangChain indexing | accepted |
-| [0010](0010-heading-aware-chunking.md) | Heading-aware chunking | accepted |
+| [0010](0010-heading-aware-chunking.md) | Heading-aware chunking | superseded by ADR-0029 |
 | [0011](0011-document-lifecycle.md) | Document lifecycle | accepted |
 | [0012](0012-duplicate-detection-by-content-fingerprint.md) | Duplicate detection by content fingerprint | accepted |
 | [0013](0013-script-removal-at-upload.md) | Script removal at upload | accepted |
@@ -32,4 +32,4 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0026](0026-evaluations-reported-on-main.md) | Evaluations reported on main | accepted |
 | [0027](0027-direct-pushes-to-main-without-a-ruleset.md) | Direct pushes to main without a ruleset | accepted |
 | [0028](0028-per-ip-rate-limits-in-the-api.md) | Per-IP rate limits in the api | accepted |
-| [0029](0029-heading-aware-chunking-with-markdown-it-py.md) | Heading-aware chunking with markdown-it-py | proposed |
+| [0029](0029-langchain-markdown-splitting-and-unsupported-markdown.md) | LangChain Markdown splitting and rejection of unsupported Markdown | accepted |

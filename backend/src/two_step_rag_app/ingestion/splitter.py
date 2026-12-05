@@ -1,210 +1,98 @@
-"""Heading-aware splitting of a Document into Chunks (ADR-0010, ADR-0029).
+"""Splitting a Document into Chunks with LangChain's Markdown splitters (ADR-0029).
 
-The text is parsed with markdown-it-py (CommonMark with tables). Each heading starts a section,
-and a Chunk never spans two sections. Inside a section, consecutive blocks are merged while the
-Chunk stays within the size limit. Fenced and indented code blocks, tables and raw HTML blocks
-are never cut: an oversized one becomes a Chunk of its own. An oversized list or block quote is
-split between its items, an oversized paragraph between its lines, and only a single line longer
-than the limit is cut inside the line.
+`MarkdownHeaderTextSplitter` splits the text at every ATX heading and records the headings above
+each section; `RecursiveCharacterTextSplitter` then cuts the sections longer than a Chunk. The
+heading text leaves the Chunk's text and goes to its heading path.
 
-Chunks are exact slices of the source text, so code keeps its indentation and a Citation can
-point to the lines it quotes. A heading alone never makes a Chunk.
+Text with Markdown that the splitter does not handle yet is refused before splitting
+(`markdown_support`). After splitting, the Chunks must hold every character of the text that is
+not whitespace and not part of a heading, in order: a split that would lose, add or move text
+(a case no rule foresaw) is refused too, naming the line where the text first differs.
 """
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
-from typing import Any, override
+from collections.abc import Mapping
+from itertools import zip_longest
+from typing import Any
 
 from langchain_core.documents import Document
-from langchain_text_splitters import RecursiveCharacterTextSplitter, TextSplitter
-from markdown_it import MarkdownIt
-from markdown_it.token import Token
+from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
+
+from two_step_rag_app.ingestion.markdown_support import (
+    UNREADABLE_TEXT,
+    UnsupportedElement,
+    UnsupportedMarkdownError,
+    find_unsupported,
+    heading_lines,
+    parse,
+)
 
 CHUNK_SIZE = 1500
-"""Characters a Chunk may hold, unless one block that is never cut is longer."""
+"""Characters a Chunk may hold."""
 
 HEADING_PATH_SEPARATOR = " › "  # noqa: RUF001 - the separator of the glossary
 """Joins the headings above a Chunk, outermost first."""
 
-_NEVER_CUT = frozenset({"fence", "code_block", "table_open", "html_block"})
-_SPLIT_BETWEEN_CHILDREN = frozenset(
-    {"bullet_list_open", "ordered_list_open", "list_item_open", "blockquote_open"}
-)
+HEADINGS = [("#" * level, f"h{level}") for level in range(1, 7)]
+"""The ATX headings the splitter follows, with their metadata keys, outermost first."""
 
 
-@dataclass(frozen=True)
-class MarkdownChunk:
-    """The text of a Chunk with the headings above it and the lines it covers (1-based)."""
-
-    text: str
-    headings: tuple[str, ...]
-    start_line: int
-    end_line: int
-
-    @property
-    def heading_path(self) -> str:
-        """The headings above the Chunk, outermost first; empty before the first heading."""
-        return HEADING_PATH_SEPARATOR.join(self.headings)
-
-
-@dataclass(frozen=True)
-class _Piece:
-    """Lines `start` to `end` (0-based, exclusive) of the source, or a cut inside one line."""
-
-    start: int
-    end: int
-    cut: str | None = None
-    heading: bool = False
-
-
-class MarkdownSplitter(TextSplitter):
-    """A LangChain text splitter that follows the headings and blocks of Markdown."""
-
-    def __init__(self, chunk_size: int = CHUNK_SIZE) -> None:
-        """Split into Chunks of at most `chunk_size` characters, without overlap."""
-        super().__init__(chunk_size=chunk_size, chunk_overlap=0, strip_whitespace=False)
-        self._parser = MarkdownIt("commonmark").enable("table")
-        self._line_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=chunk_size,
-            chunk_overlap=0,
-            separators=[". ", "; ", ", ", " ", ""],
-            keep_separator="end",
-        )
-
-    @override
-    def split_text(self, text: str) -> list[str]:
-        """Return the text of each Chunk."""
-        return [chunk.text for chunk in self.split_markdown(text)]
-
-    @override
-    def create_documents(
-        self, texts: list[str], metadatas: list[dict[Any, Any]] | None = None
-    ) -> list[Document]:
-        """One LangChain Document per Chunk, with `heading_path`, `start_line`, `end_line`."""
-        documents: list[Document] = []
-        for index, text in enumerate(texts):
-            metadata = metadatas[index] if metadatas is not None else {}
-            documents.extend(
-                Document(
-                    page_content=chunk.text,
-                    metadata={
-                        **metadata,
-                        "heading_path": chunk.heading_path,
-                        "start_line": chunk.start_line,
-                        "end_line": chunk.end_line,
-                    },
-                )
-                for chunk in self.split_markdown(text)
-            )
-        return documents
-
-    def split_markdown(self, text: str) -> list[MarkdownChunk]:
-        """Split Markdown text into Chunks, in document order."""
-        lines = text.split("\n")
-        tokens = self._parser.parse(text)
-        chunks: list[MarkdownChunk] = []
-        headings: list[tuple[int, str]] = []
-        section: list[_Piece] = []
-        for index in _children(tokens, level=0, start=0, stop=len(tokens)):
-            token = tokens[index]
-            if token.type == "heading_open":
-                chunks.extend(self._merge(section, lines, headings))
-                depth = int(token.tag[1:])
-                while headings and headings[-1][0] >= depth:
-                    headings.pop()
-                headings.append((depth, tokens[index + 1].content))
-                section = [_Piece(*_lines(token), heading=True)]
-            else:
-                section.extend(self._pieces(tokens, index, lines))
-        chunks.extend(self._merge(section, lines, headings))
-        return chunks
-
-    def _pieces(self, tokens: Sequence[Token], index: int, lines: list[str]) -> list[_Piece]:
-        """Break a block into pieces that each fit, except blocks that are never cut."""
-        token = tokens[index]
-        start, end = _lines(token)
-        if token.type in _NEVER_CUT or self._fits(lines, start, end):
-            return [_Piece(start, end)]
-        if token.type in _SPLIT_BETWEEN_CHILDREN:
-            close = _closing(tokens, index)
-            return [
-                piece
-                for child in _children(tokens, level=token.level + 1, start=index + 1, stop=close)
-                for piece in self._pieces(tokens, child, lines)
-            ]
-        pieces: list[_Piece] = []
-        for line in range(start, end):
-            if self._fits(lines, line, line + 1):
-                pieces.append(_Piece(line, line + 1))
-            else:
-                pieces.extend(
-                    _Piece(line, line + 1, cut)
-                    for cut in self._line_splitter.split_text(lines[line])
-                )
-        return pieces
-
-    def _merge(
-        self, pieces: Iterable[_Piece], lines: list[str], headings: list[tuple[int, str]]
-    ) -> list[MarkdownChunk]:
-        """Merge consecutive pieces of one section into Chunks that fit.
-
-        A heading that no other piece joins (the section is empty, or its first line is cut)
-        makes no Chunk: it is already in the heading path.
-        """
-        path = tuple(heading for _depth, heading in headings)
-        chunks: list[MarkdownChunk] = []
-        current: list[_Piece] = []
-
-        def flush() -> None:
-            if not all(piece.heading for piece in current):
-                chunks.append(_slice(lines, current[0].start, current[-1].end, path))
-                current.clear()
-
-        for piece in pieces:
-            if piece.cut is not None:
-                flush()
-                chunks.append(MarkdownChunk(piece.cut, path, piece.start + 1, piece.start + 1))
-            else:
-                if current and not self._fits(lines, current[0].start, piece.end):
-                    flush()
-                current.append(piece)
-        flush()
-        return chunks
-
-    def _fits(self, lines: list[str], start: int, end: int) -> bool:
-        return self._length_function("\n".join(lines[start:end]).strip("\n")) <= self._chunk_size
-
-
-def _lines(token: Token) -> tuple[int, int]:
-    """Return the source lines of a block token (markdown-it maps every block token)."""
-    start, end = token.map or (0, 0)
-    return start, end
-
-
-def _children(tokens: Sequence[Token], *, level: int, start: int, stop: int) -> list[int]:
-    """Indexes of the blocks that open at `level` between `start` and `stop`."""
-    return [
-        index
-        for index in range(start, stop)
-        if tokens[index].level == level and tokens[index].nesting >= 0 and tokens[index].block
-    ]
-
-
-def _closing(tokens: Sequence[Token], index: int) -> int:
-    """Index of the token that closes the block opened at `index`."""
-    level = tokens[index].level
-    return next(
-        candidate
-        for candidate in range(index + 1, len(tokens))
-        if tokens[candidate].level == level and tokens[candidate].nesting == -1
+def heading_path(metadata: Mapping[str, Any]) -> str:
+    """Join the headings recorded by `MarkdownHeaderTextSplitter`, outermost first."""
+    return HEADING_PATH_SEPARATOR.join(
+        metadata[key] for _marker, key in HEADINGS if key in metadata
     )
 
 
-def _slice(lines: list[str], start: int, end: int, headings: tuple[str, ...]) -> MarkdownChunk:
-    """Make the Chunk of source lines `start` to `end`, without the blank lines that end it.
+def _first_changed_line(text: str, chunks: list[Document]) -> int | None:
+    """Return the line (from 1) where the Chunks first differ from the text, else `None`.
 
-    A block starts on a line with content, but a list's lines include the blank lines after it.
+    Only characters that are not whitespace count, and heading lines are left out of the text.
     """
-    while not lines[end - 1].strip():
-        end -= 1
-    return MarkdownChunk("\n".join(lines[start:end]), headings, start + 1, end)
+    lines = text.split("\n")
+    headings = heading_lines(parse(text)[0])
+    expected = [
+        (character, index + 1)
+        for index, line in enumerate(lines)
+        if index not in headings
+        for character in line
+        if not character.isspace()
+    ]
+    actual = [
+        character for chunk in chunks for character in chunk.page_content if not character.isspace()
+    ]
+    for wanted, found in zip_longest(expected, actual):
+        if wanted is None:  # the Chunks hold more text: from which line cannot be told
+            return max(index + 1 for index, line in enumerate(lines) if line.strip())
+        if wanted[0] != found:
+            return wanted[1]
+    return None
+
+
+class MarkdownSplitter:
+    """Splits supported Markdown into Chunks that carry their heading path."""
+
+    def __init__(self, chunk_size: int = CHUNK_SIZE) -> None:
+        """Make Chunks of at most `chunk_size` characters, without overlap."""
+        self._sections = MarkdownHeaderTextSplitter(HEADINGS)
+        self._chunks = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=0)
+
+    def split(self, text: str, metadata: Mapping[str, Any] | None = None) -> list[Document]:
+        """Split the text into Chunks with `metadata` and their `heading_path`.
+
+        Raise `UnsupportedMarkdownError` if the text holds Markdown the splitter does not
+        handle, or if the split would change the text.
+        """
+        unsupported = find_unsupported(text)
+        if unsupported:
+            raise UnsupportedMarkdownError(unsupported)
+        chunks = self._chunks.split_documents(self._sections.split_text(text))
+        changed = _first_changed_line(text, chunks)
+        if changed is not None:
+            raise UnsupportedMarkdownError([UnsupportedElement(UNREADABLE_TEXT, changed)])
+        return [
+            Document(
+                page_content=chunk.page_content,
+                metadata={**(metadata or {}), "heading_path": heading_path(chunk.metadata)},
+            )
+            for chunk in chunks
+        ]

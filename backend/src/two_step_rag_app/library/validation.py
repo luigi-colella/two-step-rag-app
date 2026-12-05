@@ -19,17 +19,21 @@ class Rejection(Enum):
     EMPTY = "File is empty"
     BINARY = "File contains binary data"
     NOT_UTF8 = "File is not UTF-8 encoded"
+    UNSUPPORTED_MARKDOWN = "File contains Markdown that is not supported yet"
 
 
 class UploadRejectedError(Exception):
     """The uploaded file breaks a validation rule."""
 
-    def __init__(self, rejection: Rejection) -> None:
-        """Record the broken rule; its code is the rule's lower-case name."""
-        super().__init__(rejection.value)
+    def __init__(self, rejection: Rejection, message: str | None = None) -> None:
+        """Record the broken rule; its code is the rule's lower-case name.
+
+        `message` replaces the rule's message when the user needs details, such as lines.
+        """
+        self.message = message or rejection.value
+        super().__init__(self.message)
         self.rejection = rejection
         self.code = rejection.name.lower()
-        self.message = rejection.value
 
 
 def file_name_of(name: str | None) -> str:

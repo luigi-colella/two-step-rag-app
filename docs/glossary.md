@@ -15,6 +15,9 @@ Where a Document is in its life: `pending` (waiting for ingestion), `processing`
 **Pending Upload**
 An uploaded file that contains `<script>` elements and waits for the user to confirm their removal. Expires after one hour. Not a Document yet.
 
+**Unsupported Markdown**
+Markdown that the splitter cannot process correctly yet, such as code blocks and tables (ADR-0029). An upload that contains any is rejected, naming each element and its lines.
+
 **Fingerprint**
 The SHA-256 of a Document's normalized text. Two Documents with the same Fingerprint are Duplicates.
 

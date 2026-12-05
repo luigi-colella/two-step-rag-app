@@ -38,7 +38,7 @@ async def _chunks(database: DatabaseSettings, document_id: uuid.UUID) -> list[tu
         database,
         "SELECT langchain_id::text, content, content_tsv::text, "
         "langchain_metadata->>'heading_path' FROM chunks WHERE document_id = :id "
-        "ORDER BY (langchain_metadata->>'start_line')::int",
+        "ORDER BY langchain_metadata->>'heading_path'",
         id=document_id,
     )
     return [tuple(row) for row in rows]
@@ -64,11 +64,8 @@ async def test_each_chunk_is_stored_with_its_full_text_vector_and_metadata(
     chunks = await _chunks(database, document_id)
     assert result["num_added"] == 2
     assert [(content, path) for _id, content, _tsv, path in chunks] == [
-        ("# Guide\n\nHow to install the frobnicator.", "Guide"),
-        (
-            "## Configuration\n\nSet the zanzibar option before you start.",
-            "Guide › Configuration",  # noqa: RUF001
-        ),
+        ("How to install the frobnicator.", "Guide"),
+        ("Set the zanzibar option before you start.", "Guide › Configuration"),  # noqa: RUF001
     ]
     assert "'frobnic'" in chunks[0][2]  # English stemming of the full-text vector
     assert await _records(database, document_id) == 2

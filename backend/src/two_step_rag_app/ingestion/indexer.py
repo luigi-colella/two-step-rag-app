@@ -82,11 +82,10 @@ class Indexer:
     async def index(self, document_id: uuid.UUID, content: str) -> IndexingResult:
         """Split `content` into Chunks and index those not indexed yet.
 
-        Chunks of the same Document that the split no longer produces are removed.
+        Chunks of the same Document that the split no longer produces are removed. Raise
+        `UnsupportedMarkdownError`, before anything is embedded, if the text cannot be split.
         """
-        chunks = self._splitter.create_documents(
-            [content], metadatas=[{SOURCE_ID_KEY: str(document_id)}]
-        )
+        chunks = self._splitter.split(content, {SOURCE_ID_KEY: str(document_id)})
         return await aindex(
             chunks,
             self._record_manager,
