@@ -10,13 +10,21 @@ import asyncio
 import logging
 import time
 import uuid
-from datetime import timedelta
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import aio_pika
-from aio_pika.abc import AbstractRobustChannel, AbstractRobustConnection
+from aio_pika.abc import (
+    AbstractIncomingMessage,
+    AbstractQueue,
+    AbstractRobustChannel,
+    AbstractRobustConnection,
+)
 from aio_pika.connection import make_url
 from aio_pika.exceptions import CONNECTION_EXCEPTIONS
 
+from two_step_rag_app.messaging.dead_letters import DeadLetter, died_at
 from two_step_rag_app.messaging.jobs import IngestJob
 from two_step_rag_app.messaging.publisher import PublishError
 from two_step_rag_app.messaging.queues import Queue
@@ -25,6 +33,19 @@ DELIVERY_TIME_HEADER = "x-opt-delivery-time"
 """Header that delays a message on a quorum queue: the delivery time in epoch milliseconds."""
 
 logger = logging.getLogger(__name__)
+
+
+class MissingConsumerError(Exception):
+    """No consumer takes a queue's jobs: the worker is down or not connected."""
+
+
+async def _declare_passively(channel: AbstractRobustChannel, queue: Queue) -> AbstractQueue:
+    """Ask the broker for the queue's state; raise if it has no such queue.
+
+    Not robust: a robust channel answers a passive declaration of a queue it declared robustly
+    from its cache, with the message and consumer counts of that first declaration.
+    """
+    return await channel.declare_queue(queue.value, passive=True, robust=False)
 
 
 class RabbitMQ:
@@ -63,10 +84,18 @@ class RabbitMQ:
                 )
             return self._channel
 
-    async def publish(self, queue: Queue, body: bytes, *, delay: timedelta | None = None) -> None:
+    async def publish(
+        self,
+        queue: Queue,
+        body: bytes,
+        *,
+        delay: timedelta | None = None,
+        expiration: timedelta | None = None,
+    ) -> None:
         """Publish a JSON job to `queue` and wait for the broker's confirmation.
 
-        With `delay`, the queue delivers the message only once the delay has passed.
+        With `delay`, the queue delivers the message only once the delay has passed. With
+        `expiration`, the queue drops (dead-letters) the message if no consumer took it in time.
         Raises `PublishError` when the broker is unreachable, does not confirm the message in
         time, refuses it, or has no queue for it.
         """
@@ -79,6 +108,7 @@ class RabbitMQ:
             content_type="application/json",
             delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
             message_id=uuid.uuid4().hex,
+            expiration=expiration,
             headers=headers,  # pyright: ignore[reportArgumentType] - an int is a valid header value
         )
         try:
@@ -94,7 +124,46 @@ class RabbitMQ:
     async def check(self) -> None:
         """Readiness check: raise unless the broker can take messages."""
         channel = await self._publishing_channel()
-        await channel.get_queue(Queue.DOCUMENTS_INGEST.value, ensure=True)
+        await _declare_passively(channel, Queue.DOCUMENTS_INGEST)
+
+    async def check_consumers(self) -> None:
+        """Readiness check: raise `MissingConsumerError` unless every queue has a consumer."""
+        channel = await self._publishing_channel()
+        idle: list[str] = []
+        for queue in Queue:
+            declared = await _declare_passively(channel, queue)
+            if declared.declaration_result.consumer_count == 0:
+                idle.append(queue.value)
+        if idle:
+            message = f"no consumer on {', '.join(idle)}"
+            raise MissingConsumerError(message)
+
+    @asynccontextmanager
+    async def take(self, queue: Queue, limit: int) -> AsyncGenerator[list[DeadLetter]]:
+        """Take up to `limit` dead letters of `queue` (a `DeadLetterSource`).
+
+        They are acked when the context exits normally. Otherwise the channel closes with them
+        unacked, so the broker puts them back in the dead-letter queue.
+        """
+        connection = await self.connection()
+        channel = await connection.channel()
+        try:
+            declared = await channel.get_queue(queue.dead_letter_queue, ensure=True)
+            messages: list[AbstractIncomingMessage] = []
+            while len(messages) < limit:
+                message = await declared.get(no_ack=False, fail=False)
+                if message is None:
+                    break
+                messages.append(message)
+            received_at = datetime.now(UTC)
+            yield [
+                DeadLetter(message.body, died_at(message.headers, received_at))
+                for message in messages
+            ]
+            for message in messages:
+                await message.ack()
+        finally:
+            await channel.close()
 
     async def close(self) -> None:
         """Close the connection, if it was opened."""

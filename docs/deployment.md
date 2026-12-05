@@ -12,6 +12,7 @@ Any Linux host with Docker Engine and the Compose plugin ([ADR-0005](adr/0005-po
 
 - `POSTGRES_PASSWORD` and `RABBITMQ_PASSWORD` are required. Use long random values.
 - `GOOGLE_API_KEY` is required: the worker embeds every Document through the Gemini API ([ADR-0006](adr/0006-gemini-models-through-langchain.md)). Document text is sent to Google; for confidential documents use a quota whose terms exclude using data to improve Google's products.
+- `RECONCILE_INTERVAL_SECONDS` and `PURGE_EXPIRED_INTERVAL_SECONDS` (default 900) are the intervals of the scheduled maintenance Jobs ([ADR-0016](adr/0016-scheduler-and-idempotent-worker-jobs.md)); the api, the worker and the scheduler must agree on them, which `compose.yaml` ensures. `DOCUMENTS_STUCK_AFTER_SECONDS` (default 900) is the time after which a Document in ingestion can be retried by the user and is queued again by reconciliation; keep it above `INGEST_TIMEOUT_SECONDS` plus the longest retry backoff (80 seconds with the default `INGEST_MAX_ATTEMPTS`, never more than 10 minutes), or reconciliation may queue again a Document that is only waiting for its retry (harmless, but it counts an extra attempt).
 - `INGEST_CONCURRENCY` (default 1) is the number of Documents the worker indexes at the same time; raise it only if the Gemini quota allows. `INGEST_MAX_ATTEMPTS` (default 5) bounds the retries after rate limits and timeouts, and `INGEST_TIMEOUT_SECONDS` (default 300) the time of one try.
 - `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect when the `postgres-data` volume is first created; changing them later requires changing the role in Postgres too.
 - The RabbitMQ user is written at every broker start from `RABBITMQ_USER` and `RABBITMQ_PASSWORD` (stored hashed). A node that imports definitions at boot creates no default user, and the committed `infra/rabbitmq/definitions.json` holds only the topology, never credentials; `infra/rabbitmq/entrypoint.sh` adds the user next to it.
@@ -29,7 +30,7 @@ docker compose -f compose.yaml ps --all
 
 `migrate` applies the Alembic migrations and exits with status 0; `api` and `worker` start only after it succeeds, so an upgrade runs its migrations before the new code. `--wait` returns when every service is healthy.
 
-Health endpoints are served by the api and not exposed through Caddy: `docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz').read().decode())"`.
+Health endpoints are served by the api and not exposed through Caddy: `docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz').read().decode())"`. `/readyz` answers 503 `degraded` while the worker is down (`consumers`) or when a scheduled Job has not run for two intervals (`scheduled_jobs`, for example while the scheduler is down).
 
 ## Sections to complete
 

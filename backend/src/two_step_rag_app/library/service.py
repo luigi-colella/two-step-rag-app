@@ -6,15 +6,16 @@ confirm the job, nothing is saved.
 """
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import ColumnElement, and_, delete, func, null, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 
+from two_step_rag_app.clock import Clock, utc_now
 from two_step_rag_app.db.models import (
     Chunk,
     Citation,
@@ -38,17 +39,10 @@ from two_step_rag_app.library.uploads import PreparedUpload, confirmation_messag
 from two_step_rag_app.library.validation import validate_upload
 from two_step_rag_app.messaging.publisher import IngestPublisher, PublishError
 
-type Clock = Callable[[], datetime]
-
 PENDING_UPLOAD_LIFETIME = timedelta(hours=1)
 """How long a Pending Upload waits for confirmation (ADR-0013)."""
 
 _IN_INGESTION = (DocumentStatus.PENDING, DocumentStatus.PROCESSING)
-
-
-def utc_now() -> datetime:
-    """Return the current time, timezone-aware."""
-    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)

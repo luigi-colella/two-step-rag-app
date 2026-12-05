@@ -1,7 +1,6 @@
 """Services without an HTTP server prove liveness with a heartbeat file."""
 
 import asyncio
-import logging
 import os
 import signal
 import time
@@ -14,9 +13,7 @@ from two_step_rag_app.heartbeat import (
     healthcheck,
     install_stop_handlers,
     is_fresh,
-    run_until_stopped,
 )
-from two_step_rag_app.settings import HeartbeatSettings
 
 
 def _send(stop_signal: signal.Signals) -> None:
@@ -113,22 +110,3 @@ async def test_stop_signals_set_the_stop_event(stop_signal: signal.Signals) -> N
     _send(stop_signal)
 
     await asyncio.wait_for(stop.wait(), timeout=1)
-
-
-@pytest.mark.usefixtures("restore_signal_handlers")
-async def test_service_beats_until_sigterm(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.INFO)
-    path = tmp_path / "beat"
-    settings = HeartbeatSettings(heartbeat_file=path, heartbeat_interval_seconds=0.01)
-
-    task = asyncio.create_task(run_until_stopped("worker", settings))
-    while not path.exists():  # noqa: ASYNC110 - polling the file the task under test writes
-        await asyncio.sleep(0.01)
-    _send(signal.SIGTERM)
-    await asyncio.wait_for(task, timeout=1)
-
-    assert is_fresh(path, 60)
-    assert "worker started" in caplog.text
-    assert "worker stopped" in caplog.text

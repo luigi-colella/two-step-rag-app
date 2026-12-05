@@ -25,11 +25,11 @@ FM-36 to FM-50 are limits of the Markdown splitter ([ADR-0029](adr/0029-langchai
 | FM-17 | Commit fails after the ingest job was published | Worker discards the job after the lookups of FM-18 | `backend/tests/failure_modes/test_fm17_commit_failed_after_publish.py` |
 | FM-18 | Ingest job arrives before the Document row is visible | Retried after 2, 4, 8 s | `backend/tests/failure_modes/test_fm18_job_before_document_visible.py` |
 | FM-19 | Worker crashes during ingestion | Job redelivered; re-indexing is idempotent | `backend/tests/failure_modes/test_fm19_worker_crash_during_ingestion.py` |
-| FM-20 | Poison message | Dead-lettered after the delivery limit; Document marked `failed` by reconciliation | `backend/tests/failure_modes/test_fm20_poison_message.py` |
-| FM-21 | Ingest job lost (never delivered) | Reconciliation republishes the Document | |
-| FM-22 | Duplicate scheduled job | Skipped via `job_runs` idempotency key | |
-| FM-23 | Stale scheduled job (worker was down) | Skipped (expiration / `scheduled_at` check) | |
-| FM-24 | Scheduler or worker down | `/readyz` reports degraded | |
+| FM-20 | Poison message | Dead-lettered after the delivery limit; reconciliation takes the dead letter and marks the Document `failed`, unless its status changed after the job died (a Retry) | `backend/tests/failure_modes/test_fm20_poison_message.py` |
+| FM-21 | Ingest job lost (never delivered) | Reconciliation republishes the Document once it is stuck (`DOCUMENTS_STUCK_AFTER_SECONDS`), with its next attempt number | `backend/tests/failure_modes/test_fm21_ingest_job_lost.py` |
+| FM-22 | Duplicate scheduled job | Skipped via `job_runs` idempotency key | `backend/tests/failure_modes/test_fm22_duplicate_scheduled_job.py` |
+| FM-23 | Stale scheduled job (worker was down) | Skipped (expiration / `scheduled_at` check) | `backend/tests/failure_modes/test_fm23_stale_scheduled_job.py` |
+| FM-24 | Scheduler or worker down | `/readyz` reports degraded: `consumers` when a queue has no consumer, `scheduled_jobs` when a Job has not run for two intervals (counted from the api's start at the earliest) | `backend/tests/failure_modes/test_fm24_scheduler_or_worker_down.py` |
 | FM-25 | No chunk passes the retrieval cutoff | Answer Status "Not found" | |
 | FM-26 | Answer without citations, or citing a chunk not retrieved | Answer Status "Unsupported" with warning | |
 | FM-27 | Prompt injection inside a Document | Treated as data; instructions not followed | |
@@ -56,3 +56,5 @@ FM-36 to FM-50 are limits of the Markdown splitter ([ADR-0029](adr/0029-langchai
 | FM-48 | Headings above a Chunk | Accepted limit: they are in the heading path, not in the text that is embedded | `backend/tests/failure_modes/test_fm48_heading_not_in_chunk_text.py` |
 | FM-49 | Paragraph longer than a Chunk, written on one line | Accepted limit: cut between words, possibly in the middle of a sentence | `backend/tests/failure_modes/test_fm49_long_paragraph_cut_mid_sentence.py` |
 | FM-50 | File rejected for unsupported Markdown | Accepted limit: nothing is kept (a Replace keeps the old Document); once that Markdown is supported, the user uploads the file again | `backend/tests/failure_modes/test_fm50_rejected_file_not_kept.py` |
+| FM-51 | Broker does not confirm a scheduled Job | Logged; the scheduler keeps running and the next slot publishes the Job again (`/readyz` reports it late after two intervals, FM-24) | `backend/tests/failure_modes/test_fm51_scheduler_cannot_publish.py` |
+| FM-52 | Reconciliation fails before committing (for example a republish is not confirmed) | Whole Job rolled back, including its `job_runs` entry; dead letters go back to the DLQ; the message is requeued and the Job runs again | `backend/tests/failure_modes/test_fm52_reconciliation_fails.py` |

@@ -25,4 +25,9 @@ async def test_the_upload_is_refused_and_nothing_is_saved(database: DatabaseSett
     assert uploaded.json()["code"] == "ingest_not_queued"
     assert listing.json() == []
     assert readiness.status_code == 503
-    assert readiness.json()["checks"] == {"database": "ok", "broker": "unavailable"}
+    assert readiness.json()["checks"] == {
+        "database": "ok",
+        "broker": "unavailable",
+        "consumers": "unavailable",
+        "scheduled_jobs": "ok",
+    }

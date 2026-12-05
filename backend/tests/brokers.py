@@ -61,3 +61,26 @@ async def consume_until(
     finally:
         await rabbitmq.close()
     return received
+
+
+async def consume_messages(
+    broker: BrokerSettings, queues: list[Queue], timeout_seconds: float = 20
+) -> dict[Queue, AbstractIncomingMessage]:
+    """Consume and ack the first message of each queue; fail if one does not arrive in time.
+
+    Consuming works on every queue; `basic.get` is refused on queues with a single active
+    consumer, such as the scheduler queues.
+    """
+    received: dict[Queue, AbstractIncomingMessage] = {}
+    connection = await aio_pika.connect(broker.rabbitmq_url)
+    async with connection:
+        channel = await connection.channel()
+        async with asyncio.timeout(timeout_seconds):
+            for queue in queues:
+                declared = await channel.get_queue(queue.value, ensure=True)
+                async with declared.iterator() as messages:
+                    async for message in messages:
+                        await message.ack()
+                        received[queue] = message
+                        break
+    return received

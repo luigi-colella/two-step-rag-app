@@ -29,6 +29,11 @@ EXHAUSTED_REASON = (
 )
 """The Document's failure reason once the transient failures used up every attempt."""
 
+DEAD_LETTERED_REASON = (
+    "The document could not be indexed: its ingestion failed repeatedly. Use Retry to try again."
+)
+"""The Document's failure reason when the broker dead-lettered its ingest job (FM-20)."""
+
 MAX_MESSAGE_LENGTH = 300
 
 

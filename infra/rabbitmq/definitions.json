@@ -114,6 +114,16 @@
         "overflow": "reject-publish",
         "delivery-limit": 5
       }
+    },
+    {
+      "name": "scheduler-dead-letter-queues",
+      "vhost": "/",
+      "pattern": "^scheduler\\.[a-z]+\\.[a-z-]+\\.dlq$",
+      "apply-to": "quorum_queues",
+      "priority": 0,
+      "definition": {
+        "message-ttl": 604800000
+      }
     }
   ]
 }

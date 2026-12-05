@@ -2,14 +2,17 @@
 
 import asyncio
 
+import aio_pika
 import httpx
 import pytest
+from aio_pika.abc import AbstractIncomingMessage
 from conftest import serve
 from fastapi import FastAPI
 from pydantic import SecretStr
 
 from two_step_rag_app.api.app import create_app
 from two_step_rag_app.api.health import ReadinessCheck, health_router
+from two_step_rag_app.messaging.queues import Queue
 from two_step_rag_app.settings import ApiSettings, BrokerSettings, DatabaseSettings
 
 
@@ -76,14 +79,28 @@ def _api_settings(database: DatabaseSettings, broker: BrokerSettings | None = No
     return ApiSettings(**database.model_dump(), **broker.model_dump())
 
 
+async def _ignore(_message: AbstractIncomingMessage) -> None:
+    return None
+
+
 async def test_readyz_reaches_a_real_database_and_broker(
-    postgres: DatabaseSettings, rabbitmq: BrokerSettings
+    migrated_database: DatabaseSettings, rabbitmq: BrokerSettings
 ) -> None:
-    async with serve(create_app(_api_settings(postgres, rabbitmq))) as client:
-        response = await client.get("/readyz")
+    worker = await aio_pika.connect(rabbitmq.rabbitmq_url)  # stands in for the worker
+    try:
+        channel = await worker.channel()
+        for queue in Queue:
+            await (await channel.get_queue(queue.value, ensure=True)).consume(_ignore)
+        async with serve(create_app(_api_settings(migrated_database, rabbitmq))) as client:
+            response = await client.get("/readyz")
+    finally:
+        await worker.close()
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "checks": {"database": "ok", "broker": "ok"}}
+    assert response.json() == {
+        "status": "ready",
+        "checks": {"database": "ok", "broker": "ok", "consumers": "ok", "scheduled_jobs": "ok"},
+    }
 
 
 async def test_api_documentation_is_served_under_the_api_prefix(

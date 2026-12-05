@@ -30,6 +30,12 @@ x-broker-environment: &broker-environment
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
   RABBITMQ_TIMEOUT_SECONDS: ${RABBITMQ_TIMEOUT_SECONDS:-}
 
+x-schedule-environment: &schedule-environment
+  # Intervals of the scheduled Jobs: the scheduler publishes them, the worker skips stale ones,
+  # the api's /readyz reports Jobs that have not run for two intervals (ADR-0016).
+  RECONCILE_INTERVAL_SECONDS: ${RECONCILE_INTERVAL_SECONDS:-}
+  PURGE_EXPIRED_INTERVAL_SECONDS: ${PURGE_EXPIRED_INTERVAL_SECONDS:-}
+
 x-healthcheck-timing: &healthcheck-timing
   interval: 10s
   timeout: 5s
@@ -64,7 +70,7 @@ services:
     <<: *backend
     command: ["python", "-m", "two_step_rag_app.api"]
     environment:
-      <<: [*database-environment, *broker-environment]
+      <<: [*database-environment, *broker-environment, *schedule-environment]
       # Only Caddy and the other services reach the api, and Caddy sets X-Forwarded-For to the
       # client's address: trust it from any peer (ADR-0028).
       FORWARDED_ALLOW_IPS: "*"
@@ -88,7 +94,8 @@ services:
     <<: *backend
     command: ["python", "-m", "two_step_rag_app.worker"]
     environment:
-      <<: [*database-environment, *broker-environment]
+      <<: [*database-environment, *broker-environment, *schedule-environment]
+      DOCUMENTS_STUCK_AFTER_SECONDS: ${DOCUMENTS_STUCK_AFTER_SECONDS:-}
       # The worker embeds Chunks with Gemini (ADR-0006).
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY in .env}
       INGEST_CONCURRENCY: ${INGEST_CONCURRENCY:-}
@@ -107,7 +114,7 @@ services:
     <<: *backend
     command: ["python", "-m", "two_step_rag_app.scheduler"]
     environment:
-      <<: *broker-environment
+      <<: [*broker-environment, *schedule-environment]
     healthcheck:
       test: ["CMD", "python", "-m", "two_step_rag_app.scheduler.healthcheck"]
       <<: *healthcheck-timing

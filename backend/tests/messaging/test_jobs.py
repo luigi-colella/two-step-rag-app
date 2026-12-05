@@ -1,10 +1,12 @@
 """Ingest jobs travel as JSON; a body that is not a job is recognised as malformed."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
-from two_step_rag_app.messaging.jobs import IngestJob, MalformedJobError
+from two_step_rag_app.messaging.jobs import IngestJob, MalformedJobError, ScheduledJob
+from two_step_rag_app.messaging.queues import Queue
 
 
 def test_a_job_survives_the_round_trip_through_its_body() -> None:
@@ -40,3 +42,27 @@ def test_follow_up_jobs_count_attempts_and_lookups_separately() -> None:
 def test_a_body_that_is_not_an_ingest_job_is_malformed(body: bytes) -> None:
     with pytest.raises(MalformedJobError, match="not an ingest job"):
         IngestJob.decode(body)
+
+
+def test_a_scheduled_job_is_keyed_by_its_queue_and_slot() -> None:
+    slot = datetime(2026, 12, 5, 12, 15, tzinfo=UTC)
+
+    job = ScheduledJob.for_slot(Queue.DOCUMENTS_RECONCILE, slot)
+
+    assert job.idempotency_key == "scheduler.documents.reconcile:2026-12-05T12:15:00+00:00"
+    assert job.scheduled_at == slot
+    assert ScheduledJob.decode(job.encode()) == job
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"not json",
+        b'{"idempotency_key": "", "scheduled_at": "2026-12-05T12:15:00+00:00"}',
+        b'{"idempotency_key": "key", "scheduled_at": "2026-12-05T12:15:00"}',
+        b'{"idempotency_key": "key"}',
+    ],
+)
+def test_a_body_that_is_not_a_scheduled_job_is_malformed(body: bytes) -> None:
+    with pytest.raises(MalformedJobError, match="not a scheduled job"):
+        ScheduledJob.decode(body)

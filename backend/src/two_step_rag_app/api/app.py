@@ -2,16 +2,21 @@
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import timedelta
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.documents import library_router
 from two_step_rag_app.api.errors import install_error_handlers
-from two_step_rag_app.api.health import ReadinessCheck, database_check, health_router
+from two_step_rag_app.api.health import (
+    ReadinessCheck,
+    database_check,
+    health_router,
+    scheduled_jobs_check,
+)
 from two_step_rag_app.api.rate_limit import RateLimit, rate_limiter
-from two_step_rag_app.library.service import Clock, Library, utc_now
+from two_step_rag_app.clock import Clock, utc_now
+from two_step_rag_app.library.service import Library
 from two_step_rag_app.logs import RequestIdMiddleware
 from two_step_rag_app.messaging.publisher import IngestPublisher
 from two_step_rag_app.messaging.rabbitmq import RabbitIngestPublisher, RabbitMQ
@@ -29,8 +34,9 @@ def create_app(
 ) -> FastAPI:
     """Build the application; its connections are closed at shutdown.
 
-    Ingest jobs go to RabbitMQ, whose readiness `/readyz` then checks, unless `publisher`
-    replaces it (tests).
+    `/readyz` checks the database and that the scheduled Jobs run. Ingest jobs go to RabbitMQ,
+    and `/readyz` then also checks the broker and that the worker consumes every queue, unless
+    `publisher` replaces it (tests).
     """
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     checks: dict[str, ReadinessCheck] = {"database": database_check(engine)}
@@ -39,10 +45,12 @@ def create_app(
         broker = RabbitMQ(settings.rabbitmq_url, timeout_seconds=settings.rabbitmq_timeout_seconds)
         publisher = RabbitIngestPublisher(broker)
         checks["broker"] = broker.check
+        checks["consumers"] = broker.check_consumers
+    checks["scheduled_jobs"] = scheduled_jobs_check(engine, settings.intervals, clock, clock())
     library = Library(
         async_sessionmaker(engine, expire_on_commit=False),
         publisher,
-        stuck_after=timedelta(seconds=settings.documents_stuck_after_seconds),
+        stuck_after=settings.documents_stuck_after,
         clock=clock,
     )
     limiter = rate_limiter()

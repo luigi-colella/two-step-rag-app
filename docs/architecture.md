@@ -25,8 +25,8 @@ flowchart LR
 |---|---|
 | `caddy` | Single entrypoint: TLS, serves the built SPA, proxies `/api/*` to the api. Image built from `frontend/Dockerfile`; configuration in `infra/caddy/Caddyfile`. |
 | `api` | FastAPI: uploads and validation, documents, conversations, the RAG graph, streaming (Agent Protocol subset), rate limits. Application routes live under `/api`; `/healthz` and `/readyz` are at the root and are not proxied by Caddy. |
-| `worker` | No HTTP server. Consumes the job queues: ingestion now, maintenance jobs with the scheduler. Liveness through a heartbeat file. |
-| `scheduler` | Publishes maintenance jobs on a timetable. No database access. Liveness through a heartbeat file. |
+| `worker` | No HTTP server. Consumes the job queues: ingestion and the scheduled maintenance Jobs. Liveness through a heartbeat file. |
+| `scheduler` | Publishes the maintenance Jobs on a timetable (APScheduler). No database access. Liveness through a heartbeat file. |
 | `postgres` | `pgvector/pgvector:pg17`. Documents, chunks and vectors, record manager, pending uploads, conversations, stream replay, `job_runs`. |
 | `rabbitmq` | RabbitMQ 4.4 with management UI; topology declared in `infra/rabbitmq/definitions.json` and imported at boot. |
 | `migrate` | Runs Alembic migrations (`python -m two_step_rag_app.db.migrate`), then exits. `api` and `worker` start after it succeeds. |
@@ -38,26 +38,26 @@ flowchart LR
 | Service | Docker healthcheck |
 |---|---|
 | `caddy` | `GET :2020/healthz`, an internal listener |
-| `api` | `GET /healthz`: the process answers. `/readyz` also checks the database and the broker and answers 503 `degraded` when one is unusable. |
-| `worker`, `scheduler` | `python -m two_step_rag_app.<service>.healthcheck`: the heartbeat file is at most 60 s old (the worker beats only while connected to the broker) |
+| `api` | `GET /healthz`: the process answers. `/readyz` checks the database, the broker, that every queue has a consumer (the worker is up) and that every scheduled Job ran in the last two intervals (the scheduler is up), and answers 503 `degraded` naming the failed checks. |
+| `worker`, `scheduler` | `python -m two_step_rag_app.<service>.healthcheck`: the heartbeat file is at most 60 s old (both beat only while connected to the broker) |
 | `postgres` | `pg_isready` |
 | `rabbitmq` | `rabbitmq-diagnostics check_running` and `check_port_connectivity` |
 
 ## Queues
 
-All queues are quorum queues with a delivery limit and a dead-letter queue `<queue>.dlq`. Names state the origin of the job ([ADR-0015](adr/0015-messaging-with-rabbitmq-and-aio-pika.md)). Jobs are published to the default exchange with the queue name as routing key; the `job-queues` policy dead-letters (at least once, delivery limit 5) to the `dead-letter` exchange, which routes each message to the DLQ of its queue. The scheduler queues have a single active consumer.
+All queues are quorum queues with a delivery limit and a dead-letter queue `<queue>.dlq`. Names state the origin of the job ([ADR-0015](adr/0015-messaging-with-rabbitmq-and-aio-pika.md)). Jobs are published to the default exchange with the queue name as routing key; the `job-queues` policy dead-letters (at least once, delivery limit 5) to the `dead-letter` exchange, which routes each message to the DLQ of its queue. The scheduler queues have a single active consumer. The `scheduler-dead-letter-queues` policy expires dead letters of the scheduler queues after 7 days: a scheduled Job that expires unread is dead-lettered too, and nothing reads those queues.
 
 | Queue | Published by | Worker behaviour |
 |---|---|---|
 | `api.documents.ingest` | api (upload confirmed, Retry, Retry all failed, Replace); worker retries and reconciliation also republish here | Split, embed, index; `indexed` on success. Transient errors: republish with exponential backoff, then `failed`. Permanent errors: `failed`. Row not yet visible: retry after 2, 4, 8 s, then discard. Poison message: dead-lettered. |
-| `scheduler.documents.reconcile` | scheduler, every 15 minutes | Republish documents stuck in `pending`/`processing`; mark exhausted or dead-lettered ones `failed`. |
+| `scheduler.documents.reconcile` | scheduler, every 15 minutes | Take the dead letters of `api.documents.ingest` and fail their Documents; fail stuck Documents out of attempts; republish the other stuck Documents. |
 | `scheduler.uploads.purge-expired` | scheduler, every 15 minutes | Delete expired Pending Uploads. |
 
-Idempotency, liveness and job freshness: [ADR-0016](adr/0016-scheduler-and-idempotent-worker-jobs.md).
+Idempotency, liveness and job freshness: [ADR-0016](adr/0016-scheduler-and-idempotent-worker-jobs.md); details under [Maintenance](#maintenance).
 
 ### Messages
 
-Publishers use publisher confirms and `mandatory=True`: a message that the broker refuses or cannot route raises an error instead of being lost. An `api.documents.ingest` body is JSON: `{"document_id": "<uuid>", "attempt": 1, "lookups": 0}`. `attempt` counts tries after transient failures and `lookups` counts searches for a Document that was not visible yet; both start at the values shown. A delayed job carries the header `x-opt-delivery-time` (epoch milliseconds, a 64-bit integer), which RabbitMQ 4.4 quorum queues honour natively. Consumers declare their queue passively, so a missing queue stops the service at start; a message is acked only after its handler's database work has committed.
+Publishers use publisher confirms and `mandatory=True`: a message that the broker refuses or cannot route raises an error instead of being lost. An `api.documents.ingest` body is JSON: `{"document_id": "<uuid>", "attempt": 1, "lookups": 0}`. `attempt` counts tries after transient failures and `lookups` counts searches for a Document that was not visible yet; both start at the values shown. A delayed job carries the header `x-opt-delivery-time` (epoch milliseconds, a 64-bit integer), which RabbitMQ 4.4 quorum queues honour natively. A scheduled Job's body is JSON: `{"idempotency_key": "<queue>:<slot start, ISO 8601>", "scheduled_at": "<slot start>"}`, and its message expires (`expiration`) after one interval. Consumers declare their queue passively, so a missing queue stops the service at start; a message is acked only after its handler's database work has committed.
 
 ## Ingestion
 
@@ -68,6 +68,19 @@ The worker (`two_step_rag_app.worker`) handles an ingest job in three steps:
 3. **Finish.** The Document becomes `indexed`, unless it was deleted or reset by Retry meanwhile.
 
 Text that cannot be split (ADR-0029) or a rejection of the content by Gemini (an HTTP client error other than 408 or 429) fails the Document at once. Any other error is transient: the job is published again with the next attempt number after an exponential backoff with jitter (10 s base, 10 min cap), and the Document fails after `INGEST_MAX_ATTEMPTS` attempts. The worker touches its heartbeat file only while its connection to the broker is up.
+
+## Maintenance
+
+The scheduler (`two_step_rag_app.scheduler`) runs one APScheduler timetable per scheduler queue, every `RECONCILE_INTERVAL_SECONDS` and `PURGE_EXPIRED_INTERVAL_SECONDS` (15 minutes by default). Slots are aligned on whole multiples of the interval since the Unix epoch, so any scheduler instance gives a slot the same idempotency key; each Job is also published at start for the current slot. A Job the broker does not confirm is logged and published again at the next slot (FM-51).
+
+The worker consumes the scheduler queues with prefetch 1 and handles a Job in one transaction:
+
+1. **Stale check.** A Job whose `scheduled_at` is more than one interval old is skipped (FM-23).
+2. **Claim.** The idempotency key is inserted into `job_runs`; if it is already there the Job has run and is skipped (FM-22).
+3. **Work.**
+   - *Reconcile.* Up to 100 dead letters of `api.documents.ingest` are taken from its DLQ: each one fails its Document if the Document is still `pending` or `processing` and has not changed status since the job died (RabbitMQ records the time in the `x-death` header, to the second). Then the Documents stuck in `pending` or `processing` for longer than `DOCUMENTS_STUCK_AFTER_SECONDS` fail if they used `INGEST_MAX_ATTEMPTS` attempts, and are otherwise republished to `api.documents.ingest` with their next attempt number and their stuck timer restarted (FM-21).
+   - *Purge expired.* Pending Uploads whose `expires_at` has passed are deleted.
+4. **Commit, then settle.** The dead letters are acked after the commit and the message after that. Any failure rolls the whole Job back, puts the dead letters back in the DLQ and requeues the message (FM-52).
 
 ## Documents api
 

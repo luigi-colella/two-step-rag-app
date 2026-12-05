@@ -15,11 +15,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.app import create_app
-from two_step_rag_app.messaging.jobs import IngestJob
+from two_step_rag_app.messaging.dead_letters import DeadLetter
+from two_step_rag_app.messaging.jobs import IngestJob, ScheduledJob
 from two_step_rag_app.messaging.publisher import PublishError
 from two_step_rag_app.messaging.queues import Queue
 from two_step_rag_app.settings import ApiSettings, DatabaseSettings
 from two_step_rag_app.worker.ingest import DocumentIndexer, IngestHandler
+from two_step_rag_app.worker.scheduled import JobWork, ScheduledJobHandler
 
 
 class FakePublisher:
@@ -162,27 +164,63 @@ async def add_derived_rows(database: DatabaseSettings, document_id: str) -> uuid
 
 @dataclass(frozen=True)
 class PublishedJob:
-    """A job published by the worker, with its delay."""
+    """An ingest job published by the worker, with its delay."""
 
     queue: Queue
     job: IngestJob
     delay: timedelta | None
 
 
+@dataclass(frozen=True)
+class PublishedMessage:
+    """A message published by the scheduler, with its expiration."""
+
+    queue: Queue
+    body: bytes
+    expiration: timedelta | None
+
+
 class FakeJobPublisher:
-    """Records the jobs the worker publishes; can refuse them."""
+    """Records the jobs published by the worker or the scheduler; can refuse them."""
 
     def __init__(self) -> None:
         """Start accepting jobs."""
         self.published: list[PublishedJob] = []
+        self.messages: list[PublishedMessage] = []
         self.refuse = False
 
-    async def publish(self, queue: Queue, body: bytes, *, delay: timedelta | None = None) -> None:
-        """Refuse the job or record it."""
+    async def publish(
+        self,
+        queue: Queue,
+        body: bytes,
+        *,
+        delay: timedelta | None = None,
+        expiration: timedelta | None = None,
+    ) -> None:
+        """Refuse the job or record it; ingest jobs are also recorded decoded."""
         if self.refuse:
             message = "the broker did not confirm the message"
             raise PublishError(message)
-        self.published.append(PublishedJob(queue, IngestJob.decode(body), delay))
+        self.messages.append(PublishedMessage(queue, body, expiration))
+        if queue is Queue.DOCUMENTS_INGEST:
+            self.published.append(PublishedJob(queue, IngestJob.decode(body), delay))
+
+
+class FakeDeadLetters:
+    """Dead letters of the ingest queue held in memory, acked only by a normal exit."""
+
+    def __init__(self, *letters: DeadLetter) -> None:
+        """Hold `letters`, in order."""
+        self.letters = list(letters)
+        self.taken: list[tuple[Queue, int]] = []
+
+    @asynccontextmanager
+    async def take(self, queue: Queue, limit: int) -> AsyncGenerator[list[DeadLetter]]:
+        """Yield up to `limit` letters; remove them only if the context exits normally."""
+        self.taken.append((queue, limit))
+        letters = self.letters[:limit]
+        yield letters
+        del self.letters[: len(letters)]
 
 
 class FakeIndexer:
@@ -283,3 +321,60 @@ async def unsupported_markdown_message(database: DatabaseSettings, content: str)
     assert documents.json() == []
     assert pending_uploads == [(0,)]
     return response.json()["message"]
+
+
+@asynccontextmanager
+async def scheduled_handler(
+    database: DatabaseSettings,
+    work: JobWork,
+    *,
+    queue: Queue = Queue.UPLOADS_PURGE_EXPIRED,
+    interval: timedelta = timedelta(minutes=15),
+    clock: FakeClock | None = None,
+) -> AsyncGenerator[ScheduledJobHandler]:
+    """Yield a handler of `queue`'s scheduled Jobs on the database, doing `work`."""
+    engine = create_async_engine(database.database_url)
+    try:
+        yield ScheduledJobHandler(
+            async_sessionmaker(engine, expire_on_commit=False),
+            queue,
+            interval,
+            work,
+            clock=clock if clock is not None else FakeClock(),
+        )
+    finally:
+        await engine.dispose()
+
+
+def scheduled_body(
+    queue: Queue = Queue.UPLOADS_PURGE_EXPIRED, scheduled_at: datetime | None = None
+) -> bytes:
+    """Write the body of a scheduled Job for the slot `scheduled_at` (by default now)."""
+    slot = scheduled_at if scheduled_at is not None else datetime.now(UTC)
+    return ScheduledJob.for_slot(queue, slot).encode()
+
+
+async def insert_pending_upload(database: DatabaseSettings, *, expires_in: timedelta) -> uuid.UUID:
+    """Insert a Pending Upload that expires `expires_in` from now (negative: expired)."""
+    upload_id = uuid.uuid4()
+    await execute(
+        database,
+        "INSERT INTO pending_uploads (id, file_name, content, size_bytes, expires_at) "
+        "VALUES (:id, 'guide.md', '# Guide', 7, now() + :expires_in)",
+        id=upload_id,
+        expires_in=expires_in,
+    )
+    return upload_id
+
+
+async def make_stuck(
+    database: DatabaseSettings, document_id: uuid.UUID, *, attempts: int = 0
+) -> None:
+    """Make the Document look in ingestion for an hour, after `attempts` attempts."""
+    await execute(
+        database,
+        "UPDATE documents SET status_changed_at = now() - interval '1 hour', "
+        "ingest_attempts = :attempts WHERE id = :id",
+        id=document_id,
+        attempts=attempts,
+    )

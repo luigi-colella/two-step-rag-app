@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from two_step_rag_app.db.models import Document, DocumentStatus
 from two_step_rag_app.ingestion.failures import EXHAUSTED_REASON, permanent_failure_reason
 from two_step_rag_app.messaging.jobs import IngestJob
+from two_step_rag_app.messaging.publisher import JobPublisher
 from two_step_rag_app.messaging.queues import Queue
 
 LOOKUP_DELAYS = (timedelta(seconds=2), timedelta(seconds=4), timedelta(seconds=8))
@@ -39,14 +40,6 @@ LOOKUP_DELAYS = (timedelta(seconds=2), timedelta(seconds=4), timedelta(seconds=8
 _IN_INGESTION = (DocumentStatus.PENDING, DocumentStatus.PROCESSING)
 
 logger = logging.getLogger(__name__)
-
-
-class JobPublisher(Protocol):
-    """Publishes a job to a queue, optionally delayed; raises if the broker does not confirm."""
-
-    async def publish(self, queue: Queue, body: bytes, *, delay: timedelta | None = None) -> None:
-        """Publish `body` to `queue`."""
-        ...
 
 
 class DocumentIndexer(Protocol):

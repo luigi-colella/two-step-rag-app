@@ -67,12 +67,3 @@ def healthcheck() -> int:
         file=sys.stderr,
     )
     return 1
-
-
-async def run_until_stopped(name: str, settings: HeartbeatSettings) -> None:
-    """Keep the heartbeat of service `name` fresh until a stop signal arrives."""
-    stop = asyncio.Event()
-    install_stop_handlers(stop)
-    logger.info("%s started", name)
-    await beat_until_stopped(settings.heartbeat_file, settings.heartbeat_interval_seconds, stop)
-    logger.info("%s stopped", name)

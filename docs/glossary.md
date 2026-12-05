@@ -50,3 +50,9 @@ The system declining to answer because no retrieved Chunk passes the retrieval c
 
 **Job**
 A unit of background work sent through RabbitMQ to the worker, either by the api (ingest) or by the scheduler (maintenance). Executed at most once in effect, thanks to its idempotency key.
+
+**Scheduled Job**
+A maintenance Job that the scheduler publishes once per slot of its interval. Its idempotency key is `<queue>:<slot>`, recorded in `job_runs` when it runs.
+
+**Reconciliation**
+The scheduled Job that repairs Documents left in ingestion: it fails those whose ingest job was dead-lettered or that used every attempt, and queues the other stuck ones again.

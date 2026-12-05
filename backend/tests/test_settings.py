@@ -1,16 +1,20 @@
 """Settings come from the environment and build connection URLs safely."""
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from pydantic import SecretStr, ValidationError
 
+from two_step_rag_app.messaging.queues import Queue
 from two_step_rag_app.settings import (
     ApiSettings,
     BrokerSettings,
     DatabaseSettings,
     HeartbeatSettings,
     SchedulerSettings,
+    ScheduleSettings,
+    StuckDocumentSettings,
     WorkerSettings,
 )
 
@@ -112,3 +116,35 @@ def test_empty_variables_fall_back_to_the_defaults(monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
 
     assert DatabaseSettings.from_env().postgres_db == "two_step_rag_app"
+
+
+def test_scheduled_jobs_run_every_15_minutes_by_default() -> None:
+    settings = ScheduleSettings()
+
+    assert settings.intervals == {
+        Queue.DOCUMENTS_RECONCILE: timedelta(minutes=15),
+        Queue.UPLOADS_PURGE_EXPIRED: timedelta(minutes=15),
+    }
+
+
+def test_each_scheduled_job_has_its_own_interval(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RECONCILE_INTERVAL_SECONDS", "60")
+    monkeypatch.setenv("PURGE_EXPIRED_INTERVAL_SECONDS", "120")
+
+    settings = ScheduleSettings.from_env()
+
+    assert settings.interval(Queue.DOCUMENTS_RECONCILE) == timedelta(seconds=60)
+    assert settings.interval(Queue.UPLOADS_PURGE_EXPIRED) == timedelta(seconds=120)
+
+
+def test_only_scheduler_queues_have_an_interval() -> None:
+    with pytest.raises(ValueError, match=r"api\.documents\.ingest is not a scheduler queue"):
+        ScheduleSettings().interval(Queue.DOCUMENTS_INGEST)
+
+
+def test_every_service_shares_the_schedule_and_api_and_worker_the_stuck_threshold() -> None:
+    for service in (ApiSettings, WorkerSettings, SchedulerSettings):
+        assert issubclass(service, ScheduleSettings)
+    assert issubclass(ApiSettings, StuckDocumentSettings)
+    assert issubclass(WorkerSettings, StuckDocumentSettings)
+    assert StuckDocumentSettings().documents_stuck_after == timedelta(minutes=15)

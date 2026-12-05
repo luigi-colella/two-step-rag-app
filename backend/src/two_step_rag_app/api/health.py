@@ -7,13 +7,18 @@ are reachable from Docker and operators but not from browsers (ADR-0019).
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Literal
 
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
+
+from two_step_rag_app.clock import Clock
+from two_step_rag_app.db.models import JobRun
+from two_step_rag_app.messaging.queues import Queue
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +52,39 @@ def database_check(engine: AsyncEngine) -> ReadinessCheck:
     async def check() -> None:
         async with engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
+
+    return check
+
+
+class LateJobError(Exception):
+    """A scheduled Job has not run for more than two intervals."""
+
+
+def scheduled_jobs_check(
+    engine: AsyncEngine, intervals: Mapping[Queue, timedelta], clock: Clock, started_at: datetime
+) -> ReadinessCheck:
+    """Readiness check that every scheduled Job ran in the last two intervals (ADR-0016).
+
+    The time of the last run comes from `job_runs`. Until two intervals after the api started,
+    a Job that has not run since is not late yet: after a deployment the scheduler and the
+    worker have that long to run it.
+    """
+
+    async def check() -> None:
+        async with engine.connect() as connection:
+            rows = await connection.execute(
+                select(JobRun.queue, func.max(JobRun.completed_at)).group_by(JobRun.queue)
+            )
+            last_runs = dict(rows.all())
+        now = clock()
+        late = [
+            queue.value
+            for queue, interval in intervals.items()
+            if now - max(last_runs.get(queue.value, started_at), started_at) > 2 * interval
+        ]
+        if late:
+            message = f"not run for more than two intervals: {', '.join(late)}"
+            raise LateJobError(message)
 
     return check
 

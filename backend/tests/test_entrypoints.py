@@ -14,9 +14,10 @@ import uvicorn
 from alembic import command
 from fastapi import FastAPI
 
-from two_step_rag_app import heartbeat, logs
+from two_step_rag_app import logs
 from two_step_rag_app.db.migrate import DATABASE_URL_ATTRIBUTE
-from two_step_rag_app.settings import HeartbeatSettings, SchedulerSettings, WorkerSettings
+from two_step_rag_app.scheduler import service as scheduler_service
+from two_step_rag_app.settings import SchedulerSettings, WorkerSettings
 from two_step_rag_app.worker import service
 
 
@@ -109,20 +110,19 @@ def test_the_worker_consumes_jobs_with_settings_from_the_environment(
     assert logging_configured == [None]
 
 
-def test_the_scheduler_runs_until_stopped(
+def test_the_scheduler_publishes_jobs_with_settings_from_the_environment(
     monkeypatch: pytest.MonkeyPatch, logging_configured: list[None]
 ) -> None:
-    calls: list[tuple[str, HeartbeatSettings]] = []
+    calls: list[SchedulerSettings] = []
 
-    async def fake_run_until_stopped(name: str, settings: HeartbeatSettings) -> None:
-        calls.append((name, settings))
+    async def fake_run_scheduler(settings: SchedulerSettings) -> None:
+        calls.append(settings)
 
-    monkeypatch.setattr(heartbeat, "run_until_stopped", fake_run_until_stopped)
+    monkeypatch.setattr(scheduler_service, "run_scheduler", fake_run_scheduler)
 
     _run_as_main("two_step_rag_app.scheduler")
 
-    ((name, settings),) = calls
-    assert name == "scheduler"
+    (settings,) = calls
     assert type(settings) is SchedulerSettings
     assert logging_configured == [None]
 

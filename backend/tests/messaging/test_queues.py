@@ -57,11 +57,23 @@ def test_only_scheduler_queues_have_a_single_active_consumer(
     assert arguments.get("x-single-active-consumer", False) is queue.is_scheduled
 
 
+def _policy(definitions: dict[str, Any], name: str) -> dict[str, Any]:
+    (policy,) = (policy for policy in definitions["policies"] if policy["name"] == name)
+    return policy
+
+
+def test_every_policy_is_known(definitions: dict[str, Any]) -> None:
+    assert [policy["name"] for policy in definitions["policies"]] == [
+        "job-queues",
+        "scheduler-dead-letter-queues",
+    ]
+
+
 @pytest.mark.parametrize("queue", list(Queue))
 def test_dead_lettered_messages_reach_the_dead_letter_queue(
     definitions: dict[str, Any], queue: Queue
 ) -> None:
-    (policy,) = definitions["policies"]
+    policy = _policy(definitions, "job-queues")
     exchange = policy["definition"]["dead-letter-exchange"]
 
     assert re.fullmatch(policy["pattern"], queue.value)
@@ -76,6 +88,21 @@ def test_dead_lettered_messages_reach_the_dead_letter_queue(
         "routing_key": queue.value,
         "arguments": {},
     } in definitions["bindings"]
+
+
+@pytest.mark.parametrize("queue", list(Queue))
+def test_only_scheduler_dead_letters_expire(definitions: dict[str, Any], queue: Queue) -> None:
+    """Expired scheduled Jobs are dead-lettered too: they leave the DLQ after a week.
+
+    Reconciliation drains the ingest DLQ, whose dead letters must not expire unread.
+    """
+    policy = _policy(definitions, "scheduler-dead-letter-queues")
+
+    matches = re.fullmatch(policy["pattern"], queue.dead_letter_queue) is not None
+    assert matches is queue.is_scheduled
+    assert not re.fullmatch(policy["pattern"], queue.value)
+    assert policy["apply-to"] == "quorum_queues"
+    assert policy["definition"] == {"message-ttl": 7 * 24 * 60 * 60 * 1000}
 
 
 def test_definitions_contain_no_users_or_credentials(definitions: dict[str, Any]) -> None:

@@ -1,8 +1,8 @@
-"""The Library's default clock is the current time in UTC."""
+"""The default clock is the current time in UTC."""
 
 from datetime import UTC, datetime, timedelta
 
-from two_step_rag_app.library.service import utc_now
+from two_step_rag_app.clock import utc_now
 
 
 def test_the_default_clock_tells_the_current_time_with_its_timezone() -> None:

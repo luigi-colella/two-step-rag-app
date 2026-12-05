@@ -6,6 +6,7 @@ not use (the scheduler has no database access, for example). Every variable is d
 """
 
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Self
 from urllib.parse import quote
@@ -14,6 +15,8 @@ from limits import parse
 from pydantic import AfterValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+from two_step_rag_app.messaging.queues import Queue
 
 
 class _Settings(BaseSettings):
@@ -88,7 +91,50 @@ def _rate_limit(value: str) -> str:
 type RateLimit = Annotated[str, AfterValidator(_rate_limit)]
 
 
-class ApiSettings(DatabaseSettings, BrokerSettings):
+class ScheduleSettings(_Settings):
+    """Intervals of the scheduled Jobs (`*_INTERVAL_SECONDS`, ADR-0016).
+
+    The scheduler publishes each Job once per interval; the worker skips a Job older than one
+    interval; the api's `/readyz` reports degraded when a Job has not run for two intervals.
+    """
+
+    reconcile_interval_seconds: int = Field(default=900, ge=1)
+    """Interval of `scheduler.documents.reconcile`."""
+    purge_expired_interval_seconds: int = Field(default=900, ge=1)
+    """Interval of `scheduler.uploads.purge-expired`."""
+
+    def interval(self, queue: Queue) -> timedelta:
+        """Return the interval of a scheduler queue's Job; `ValueError` for any other queue."""
+        match queue:
+            case Queue.DOCUMENTS_RECONCILE:
+                seconds = self.reconcile_interval_seconds
+            case Queue.UPLOADS_PURGE_EXPIRED:
+                seconds = self.purge_expired_interval_seconds
+            case _:
+                message = f"{queue.value} is not a scheduler queue"
+                raise ValueError(message)
+        return timedelta(seconds=seconds)
+
+    @property
+    def intervals(self) -> dict[Queue, timedelta]:
+        """The interval of every scheduled Job, by queue."""
+        return {queue: self.interval(queue) for queue in Queue if queue.is_scheduled}
+
+
+class StuckDocumentSettings(_Settings):
+    """When a Document in ingestion counts as stuck (`DOCUMENTS_STUCK_AFTER_SECONDS`)."""
+
+    documents_stuck_after_seconds: float = Field(default=900.0, gt=0)
+    """Time in `pending` or `processing` after which a Document can be retried by the user and
+    is queued again by reconciliation."""
+
+    @property
+    def documents_stuck_after(self) -> timedelta:
+        """`documents_stuck_after_seconds` as a duration."""
+        return timedelta(seconds=self.documents_stuck_after_seconds)
+
+
+class ApiSettings(DatabaseSettings, BrokerSettings, StuckDocumentSettings, ScheduleSettings):
     """The api service (`API_*`, `READINESS_*`, `FORWARDED_ALLOW_IPS`, `RATE_LIMIT_*`, ...)."""
 
     api_host: str = "0.0.0.0"  # noqa: S104 - the api listens on every interface of its container
@@ -100,8 +146,6 @@ class ApiSettings(DatabaseSettings, BrokerSettings):
     """Requests per client address to any `/api` route."""
     rate_limit_uploads: RateLimit = "30/minute"
     """Requests per client address that upload, confirm, replace or retry Documents."""
-    documents_stuck_after_seconds: float = Field(default=900.0, gt=0)
-    """Time in `pending` or `processing` after which a Document can be retried."""
 
 
 class EmbeddingSettings(_Settings):
@@ -110,7 +154,14 @@ class EmbeddingSettings(_Settings):
     google_api_key: SecretStr
 
 
-class WorkerSettings(DatabaseSettings, BrokerSettings, HeartbeatSettings, EmbeddingSettings):
+class WorkerSettings(
+    DatabaseSettings,
+    BrokerSettings,
+    HeartbeatSettings,
+    EmbeddingSettings,
+    StuckDocumentSettings,
+    ScheduleSettings,
+):
     """The worker service (`INGEST_*`)."""
 
     ingest_concurrency: int = Field(default=1, ge=1)
@@ -121,5 +172,5 @@ class WorkerSettings(DatabaseSettings, BrokerSettings, HeartbeatSettings, Embedd
     """Time one try may take to split, embed and index a Document."""
 
 
-class SchedulerSettings(BrokerSettings, HeartbeatSettings):
+class SchedulerSettings(BrokerSettings, HeartbeatSettings, ScheduleSettings):
     """The scheduler service: no database access."""
