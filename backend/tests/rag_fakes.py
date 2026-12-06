@@ -1,19 +1,23 @@
 """Fakes for tests of the RAG graph and Conversations: chat models, retrievers and Chunks."""
 
+import asyncio
+import re
 import uuid
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from typing import Any, override
 
-from langchain_core.callbacks import CallbackManagerForLLMRun
+from fakes import insert_document
+from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import BaseChatModel, GenericFakeChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatResult
-from pydantic import Field
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
+from pydantic import ConfigDict, Field
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.db.models import EMBEDDING_DIMENSIONS
+from two_step_rag_app.ingestion.indexer import Indexer
 from two_step_rag_app.rag.conversations import Conversations
 from two_step_rag_app.rag.graph import RagGraph, build_rag_graph
 from two_step_rag_app.rag.retrieval import ChunkRetriever, RetrievedChunk
@@ -65,6 +69,50 @@ class FailingChatModel(BaseChatModel):
         raise self.error
 
 
+class GatedChatModel(BaseChatModel):
+    """Streams `reply` word by word; after the first word, waits until `gate` is set.
+
+    `started` is set when the model is called, so a test knows the Answer is streaming.
+    """
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    reply: str
+    gate: asyncio.Event = Field(default_factory=asyncio.Event)
+    started: asyncio.Event = Field(default_factory=asyncio.Event)
+
+    @property
+    def _llm_type(self) -> str:
+        return "gated"
+
+    @override
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(self.reply))])
+
+    @override
+    async def _astream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        self.started.set()
+        for index, token in enumerate(re.split(r"(\s)", self.reply)):
+            if index == 1:
+                await self.gate.wait()
+            chunk = ChatGenerationChunk(message=AIMessageChunk(content=token))
+            if run_manager is not None:
+                await run_manager.on_llm_new_token(token, chunk=chunk)
+            yield chunk
+
+
 def retrieved(
     content: str = "The office opens at 9:00.",
     *,
@@ -104,6 +152,20 @@ def fake_graph(chat_model: BaseChatModel, retriever: FakeRetriever) -> RagGraph:
 def fake_embeddings() -> DeterministicFakeEmbedding:
     """Make embeddings whose vectors are equal for equal texts and unrelated otherwise."""
     return DeterministicFakeEmbedding(size=EMBEDDING_DIMENSIONS)
+
+
+async def index_document(
+    database: DatabaseSettings, content: str, *, status: str = "indexed"
+) -> uuid.UUID:
+    """Insert a Document and index its Chunks with the fake embeddings; return its id."""
+    document_id = await insert_document(database, content, status=status)
+    engine = create_async_engine(database.database_url)
+    try:
+        indexer = await Indexer.create(engine, fake_embeddings())
+        await indexer.index(document_id, content)
+    finally:
+        await engine.dispose()
+    return document_id
 
 
 @asynccontextmanager

@@ -10,8 +10,9 @@ from typing import Any
 
 import httpx
 from conftest import serve
+from fastapi import FastAPI
 from langchain_core.embeddings import DeterministicFakeEmbedding
-from langchain_core.language_models import GenericFakeChatModel
+from langchain_core.language_models import BaseChatModel, GenericFakeChatModel
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -71,22 +72,37 @@ def api_settings(database: DatabaseSettings, **overrides: Any) -> ApiSettings:  
     return ApiSettings(**database.model_dump(), **settings)
 
 
+def api_app(
+    database: DatabaseSettings,
+    *,
+    publisher: "FakePublisher | None" = None,
+    clock: "FakeClock | None" = None,
+    chat_model: BaseChatModel | None = None,
+    **settings: Any,  # noqa: ANN401 - any setting
+) -> FastAPI:
+    """Build the api on the database, with fakes for the broker, the clock and the AI models."""
+    return create_app(
+        api_settings(database, **settings),
+        publisher=publisher if publisher is not None else FakePublisher(),
+        clock=clock if clock is not None else FakeClock(),
+        chat_model=chat_model
+        if chat_model is not None
+        else GenericFakeChatModel(messages=iter([])),
+        embeddings=DeterministicFakeEmbedding(size=EMBEDDING_DIMENSIONS),
+    )
+
+
 @asynccontextmanager
 async def library_api(
     database: DatabaseSettings,
     *,
     publisher: FakePublisher | None = None,
     clock: FakeClock | None = None,
+    chat_model: BaseChatModel | None = None,
     **settings: Any,  # noqa: ANN401 - any setting
 ) -> AsyncGenerator[httpx.AsyncClient]:
     """Serve the api on the database, with a fake publisher and clock."""
-    app = create_app(
-        api_settings(database, **settings),
-        publisher=publisher if publisher is not None else FakePublisher(),
-        clock=clock if clock is not None else FakeClock(),
-        chat_model=GenericFakeChatModel(messages=iter([])),
-        embeddings=DeterministicFakeEmbedding(size=EMBEDDING_DIMENSIONS),
-    )
+    app = api_app(database, publisher=publisher, clock=clock, chat_model=chat_model, **settings)
     async with serve(app) as client:
         yield client
 

@@ -28,6 +28,9 @@ from two_step_rag_app.rag.conversations import Conversations
 from two_step_rag_app.rag.graph import build_rag_graph
 from two_step_rag_app.rag.retrieval import ChunkRetriever
 from two_step_rag_app.settings import ApiSettings
+from two_step_rag_app.streaming.routes import threads_router
+from two_step_rag_app.streaming.store import RunStore
+from two_step_rag_app.streaming.threads import Threads
 
 API_PREFIX = "/api"
 """Prefix of every route that Caddy proxies to the api."""
@@ -69,7 +72,8 @@ def create_app(
     `publisher` replaces it (tests). Questions are answered by `settings.chat_model`, built
     here so that a wrong model setting stops the api at start, unless `chat_model` replaces it;
     `embeddings` replaces the Gemini embeddings. The `Conversations` service is
-    `app.state.conversations`.
+    `app.state.conversations`, and the `Threads` service, which streams Answers (ADR-0017),
+    `app.state.threads`.
     """
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     if chat_model is None:
@@ -104,11 +108,15 @@ def create_app(
         ),
         tracing=settings.langsmith_tracing,
     )
+    threads = Threads(conversations, RunStore(sessions), clock=clock)
     limiter = rate_limiter()
+    api_limit = RateLimit("api", settings.rate_limit_api, limiter)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        await threads.recover()
         yield
+        await threads.close()
         if broker is not None:
             await broker.close()
         await engine.dispose()
@@ -121,6 +129,7 @@ def create_app(
         redoc_url=None,
     )
     app.state.conversations = conversations
+    app.state.threads = threads
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(
@@ -132,9 +141,10 @@ def create_app(
     app.include_router(
         library_router(
             library,
-            api_limit=RateLimit("api", settings.rate_limit_api, limiter),
+            api_limit=api_limit,
             upload_limit=RateLimit("uploads", settings.rate_limit_uploads, limiter),
         ),
         prefix=API_PREFIX,
     )
+    app.include_router(threads_router(threads, api_limit=api_limit), prefix=API_PREFIX)
     return app

@@ -27,7 +27,7 @@ flowchart LR
 | `api` | FastAPI: uploads and validation, documents, conversations, the RAG graph, streaming (Agent Protocol subset), rate limits. Application routes live under `/api`; `/healthz` and `/readyz` are at the root and are not proxied by Caddy. |
 | `worker` | No HTTP server. Consumes the job queues: ingestion and the scheduled maintenance Jobs. Liveness through a heartbeat file. |
 | `scheduler` | Publishes the maintenance Jobs on a timetable (APScheduler). No database access. Liveness through a heartbeat file. |
-| `postgres` | `pgvector/pgvector:pg17`. Documents, chunks and vectors, record manager, pending uploads, conversations, stream replay, `job_runs`. |
+| `postgres` | `pgvector/pgvector:pg17`. Documents, chunks and vectors, record manager, pending uploads, conversations, streamed answer runs and their replay buffers, `job_runs`. |
 | `rabbitmq` | RabbitMQ 4.4 with management UI; topology declared in `infra/rabbitmq/definitions.json` and imported at boot. |
 | `migrate` | Runs Alembic migrations (`python -m two_step_rag_app.db.migrate`), then exits. `api` and `worker` start after it succeeds. |
 
@@ -153,4 +153,27 @@ Both `generate` and `abstain` end with an `answer` event on LangGraph's custom s
 
 The chat model is `CHAT_MODEL` (default `google_genai:gemini-3.5-flash-lite`), built with LangChain's `init_chat_model` when the api starts, so an unknown provider or a missing integration package stops the api at once. Queries are embedded with the same Gemini embeddings as the Chunks.
 
-**Conversations.** A Question and its Answer are stored together once the graph has answered, in one transaction, with the Answer's Citations (`conversations`, `messages`, `citations`; no LangGraph checkpointer). A new Conversation is titled with the first line of its first Question. The cited Documents are locked against deletion until the commit (`FOR KEY SHARE`); a Citation of a Document deleted meanwhile is stored as a deleted-document Citation. A Question the graph could not answer is not stored: an exhausted AI quota is reported as "The AI service quota is exhausted, try again later" (FM-32). Runs are traced to LangSmith only when `LANGSMITH_TRACING` is `true` ([ADR-0019](adr/0019-observability-with-langsmith.md)).
+**Conversations.** A Question and its Answer are stored together once the graph has answered, in one transaction, with the Answer's Citations (`conversations`, `messages`, `citations`; no LangGraph checkpointer). A Conversation is created when its first Question starts, titled with that Question's first line. The cited Documents are locked against deletion until the commit (`FOR KEY SHARE`); a Citation of a Document deleted meanwhile is stored as a deleted-document Citation (FM-28). A Question the graph could not answer is not stored: an exhausted AI quota is reported as "The AI service quota is exhausted, try again later" (FM-32). Questions are at most 2,000 characters (FM-53). Runs are traced to LangSmith only when `LANGSMITH_TRACING` is `true` ([ADR-0019](adr/0019-observability-with-langsmith.md)).
+
+## Streaming
+
+Answers stream to the browser over the subset of the Agent Protocol that LangChain's `HttpAgentServerAdapter` uses ([ADR-0017](adr/0017-streaming-with-langchain-event-streaming.md)); the code is in `two_step_rag_app.streaming`. A thread is a Conversation with the same id, chosen by the client; the first Question creates it.
+
+| Route (under `/api`) | Purpose |
+|---|---|
+| `POST /threads/{id}/commands` | `run.start` with a human message in `input.messages` asks a Question and answers `{"type": "success", "result": {"run_id": ...}}`. Refusals are protocol errors with a message for the user: `invalid_argument` (empty, too long or no human message, FM-53), `not_supported` (another Question of the Conversation is being answered, FM-55), `unknown_command` (any other command). |
+| `POST /threads/{id}/stream/events` | Server-sent events (`event: message`, `id:` the event id) of the thread after `since`, then live ones; filtered by `channels`, `namespaces` and `depth`. A keep-alive comment is sent every 15 seconds of silence. The stream never ends by itself. |
+| `GET /threads/{id}/state`, `POST /threads/{id}/history` | The thread state: `values.messages` (LangChain message dictionaries, with the stored ids), `values.answers` (status, model name and Citations of each Answer, by message id) and `next`, which is non-empty while a Question is being answered. History holds only the current state. |
+
+A **run** answers one Question:
+
+1. `run.start` stores the run (`stream_runs`) and its first events in one transaction, then answers in a task of the api process.
+2. The graph runs with `astream_events(version="v3")`. Only the Answer's tokens leave the server, as `messages` events whose message id is the id the Answer will be stored with; the graph's state (retrieved Chunks, history) does not. An Abstention that no model wrote is streamed as a whole message.
+3. The graph's final event goes out on the custom channel `answer` (`custom:answer`): status, model name and Citations, with the message id.
+4. The Question and Answer are stored; a `values` event carries the stored thread (a Citation of a Document deleted meanwhile has no Document fields), then `lifecycle` `completed`.
+
+Any failure ends the run with `lifecycle` `failed` and an `error` for the user, and stores no message: quota exhausted (FM-32), no answer after 180 seconds (FM-54), the api stopping (FM-56), or any other error ("The question could not be answered. Please try again.").
+
+Every event is stored in `stream_events` before subscriptions are woken, and a subscription reads the stored events after its cursor, so a client that reconnects with the last sequence number it saw misses nothing and gets nothing twice (FM-33). Sequence numbers grow across the runs of a Conversation; only the latest run and its events are kept. Event ids are `<run id>:<seq>`, and `synth:<run id>:<seq>` for the `lifecycle` events the server writes. The thread state's `created_at` is when its values were taken: the client skips replayed events older than that.
+
+Runs live in the api process, which therefore runs as a single process (like the rate limits, [ADR-0028](adr/0028-per-ip-rate-limits-in-the-api.md)). At shutdown the running answers fail with "The service restarted before the answer was complete. Please ask again." and event streams are closed after 5 seconds; at start, the runs a crash left running fail the same way. A run that is marked running but no longer exists in the process never blocks its Conversation.

@@ -22,7 +22,9 @@ from two_step_rag_app.library.validation import Rejection, UploadRejectedError
 from two_step_rag_app.rag.errors import (
     AiQuotaExhaustedError,
     ConversationNotFoundError,
+    InvalidQuestionError,
     QuestionError,
+    QuestionInProgressError,
 )
 
 logger = logging.getLogger(__name__)
@@ -55,6 +57,8 @@ _LIBRARY_STATUS: dict[type[LibraryError], int] = {
 
 _QUESTION_STATUS: dict[type[QuestionError], int] = {
     ConversationNotFoundError: status.HTTP_404_NOT_FOUND,
+    InvalidQuestionError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    QuestionInProgressError: status.HTTP_409_CONFLICT,
     AiQuotaExhaustedError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 """Status of each Question not answered; any other one is a server error (500)."""

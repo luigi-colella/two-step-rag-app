@@ -27,6 +27,25 @@ class ConversationNotFoundError(QuestionError):
         super().__init__("This conversation does not exist. It may have been deleted.")
 
 
+class InvalidQuestionError(QuestionError):
+    """The Question is empty, too long, or not sent as a question."""
+
+    code = "invalid_question"
+
+
+class QuestionInProgressError(QuestionError):
+    """Another Question of the Conversation is still being answered."""
+
+    code = "question_in_progress"
+
+    def __init__(self) -> None:
+        """Ask the user to wait for the answer."""
+        super().__init__(
+            "A question is already being answered in this conversation. "
+            "Wait for its answer, then ask again."
+        )
+
+
 class AiQuotaExhaustedError(QuestionError):
     """The AI service refused a request for lack of quota (FM-32)."""
 

@@ -22,6 +22,7 @@ Any Linux host with Docker Engine and the Compose plugin ([ADR-0005](adr/0005-po
 - Rate limits are counted per client address in the api's memory ([ADR-0028](adr/0028-per-ip-rate-limits-in-the-api.md)): `RATE_LIMIT_API` for every `/api` route, `RATE_LIMIT_UPLOADS` for the routes that lead to embedding calls. They reset when the api restarts and assume a single api container.
 - The api learns the client's address from the `X-Forwarded-For` header set by Caddy, and `compose.yaml` trusts that header from any peer (`FORWARDED_ALLOW_IPS=*`). Never publish the api's port beyond `127.0.0.1` with that setting, or clients can choose the address they are counted under.
 - Caddy refuses request bodies over 6 MB on `/api`, so oversized uploads never reach the api.
+- Answers stream over server-sent events through Caddy, which flushes `/api` responses at once. A run that answers a Question lives in the api process, so the api runs as one process (one container, uvicorn without workers). Stopping the api fails the Questions being answered (users are asked to ask again) and closes open event streams after 5 seconds; clients reconnect and replay what they missed.
 
 ## First start
 

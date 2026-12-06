@@ -8,6 +8,8 @@ from two_step_rag_app.settings import ApiSettings
 
 HOST = "0.0.0.0"  # noqa: S104 - the api listens on every interface of its container
 PORT = 8000
+SHUTDOWN_GRACE_SECONDS = 5
+"""Time open requests get to finish at shutdown; event streams never finish by themselves."""
 
 
 def main() -> None:
@@ -20,6 +22,7 @@ def main() -> None:
         port=PORT,
         log_config=logging_config(),
         forwarded_allow_ips=settings.forwarded_allow_ips,
+        timeout_graceful_shutdown=SHUTDOWN_GRACE_SECONDS,
     )
 
 

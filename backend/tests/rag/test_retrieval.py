@@ -5,14 +5,10 @@ unrelated vectors (similarity near 0), so a Chunk passes on similarity only when
 its exact text, and on full text when it holds every word of the query.
 """
 
-import uuid
 from typing import Any
 
-from fakes import insert_document
-from rag_fakes import fake_embeddings, retriever_on
-from sqlalchemy.ext.asyncio import create_async_engine
+from rag_fakes import index_document, retriever_on
 
-from two_step_rag_app.ingestion.indexer import Indexer
 from two_step_rag_app.rag.retrieval import RetrievedChunk, cutoff_fusion
 from two_step_rag_app.settings import DatabaseSettings
 
@@ -27,19 +23,6 @@ Set the zanzibar option before you start.
 
 ONLY_STOP_WORDS = "It is what it is."
 """A text with no word left for full-text search: only its embedding can match it."""
-
-
-async def _indexed(
-    database: DatabaseSettings, content: str, *, status: str = "indexed"
-) -> uuid.UUID:
-    document_id = await insert_document(database, content, status=status)
-    engine = create_async_engine(database.database_url)
-    try:
-        indexer = await Indexer.create(engine, fake_embeddings())
-        await indexer.index(document_id, content)
-    finally:
-        await engine.dispose()
-    return document_id
 
 
 def _row(chunk_id: str, distance: float) -> dict[str, Any]:
@@ -68,7 +51,7 @@ def test_the_cutoff_keeps_every_full_text_result_and_ranks_by_reciprocal_rank_fu
 async def test_a_chunk_matching_every_word_of_the_query_passes(
     database: DatabaseSettings,
 ) -> None:
-    document_id = await _indexed(database, GUIDE)
+    document_id = await index_document(database, GUIDE)
 
     async with retriever_on(database) as retriever:
         found = await retriever.retrieve("zanzibar start")
@@ -86,7 +69,7 @@ async def test_a_chunk_matching_every_word_of_the_query_passes(
 async def test_a_chunk_similar_enough_passes_without_a_word_in_common(
     database: DatabaseSettings,
 ) -> None:
-    await _indexed(database, f"# Saying\n\n{ONLY_STOP_WORDS}\n")
+    await index_document(database, f"# Saying\n\n{ONLY_STOP_WORDS}\n")
 
     async with retriever_on(database) as retriever:
         found = await retriever.retrieve(ONLY_STOP_WORDS)
@@ -97,7 +80,7 @@ async def test_a_chunk_similar_enough_passes_without_a_word_in_common(
 
 
 async def test_an_unrelated_question_retrieves_nothing(database: DatabaseSettings) -> None:
-    await _indexed(database, GUIDE)
+    await index_document(database, GUIDE)
 
     async with retriever_on(database) as retriever:
         found = await retriever.retrieve("What is the capital of Australia?")
@@ -108,7 +91,7 @@ async def test_an_unrelated_question_retrieves_nothing(database: DatabaseSetting
 async def test_a_minimum_similarity_of_zero_lets_more_chunks_through(
     database: DatabaseSettings,
 ) -> None:
-    await _indexed(database, GUIDE)
+    await index_document(database, GUIDE)
 
     async with retriever_on(database, min_similarity=-1) as retriever:
         found = await retriever.retrieve("What is the capital of Australia?")
@@ -119,8 +102,8 @@ async def test_a_minimum_similarity_of_zero_lets_more_chunks_through(
 async def test_chunks_of_documents_not_indexed_are_not_retrieved(
     database: DatabaseSettings,
 ) -> None:
-    await _indexed(database, GUIDE, status="processing")
-    indexed = await _indexed(database, "# Other\n\nThe zanzibar option is optional.\n")
+    await index_document(database, GUIDE, status="processing")
+    indexed = await index_document(database, "# Other\n\nThe zanzibar option is optional.\n")
 
     async with retriever_on(database) as retriever:
         found = await retriever.retrieve("zanzibar option")
@@ -130,7 +113,7 @@ async def test_chunks_of_documents_not_indexed_are_not_retrieved(
 
 async def test_at_most_top_k_chunks_are_retrieved(database: DatabaseSettings) -> None:
     for number in range(4):
-        await _indexed(database, f"# Note {number}\n\nThe zanzibar option, note {number}.\n")
+        await index_document(database, f"# Note {number}\n\nThe zanzibar option, note {number}.\n")
 
     async with retriever_on(database, top_k=3) as retriever:
         found = await retriever.retrieve("zanzibar option")
@@ -139,7 +122,7 @@ async def test_at_most_top_k_chunks_are_retrieved(database: DatabaseSettings) ->
 
 
 async def test_each_search_uses_its_own_query_for_full_text(database: DatabaseSettings) -> None:
-    await _indexed(database, GUIDE)
+    await index_document(database, GUIDE)
 
     async with retriever_on(database) as retriever:
         first = await retriever.retrieve("frobnicator")

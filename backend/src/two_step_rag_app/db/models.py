@@ -33,6 +33,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -80,6 +81,14 @@ class AnswerStatus(StrEnum):
     SUPPORTED = "supported"
     UNSUPPORTED = "unsupported"
     NOT_FOUND = "not_found"
+
+
+class RunStatus(StrEnum):
+    """Where a streamed answer run is: answering, or ended with or without an Answer."""
+
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
 
 
 def _values(enum: type[StrEnum]) -> list[str]:
@@ -268,8 +277,50 @@ class Citation(Base):
     document_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class StreamRun(Base):
+    """A run of the RAG graph that answers one Question of a Conversation, as a stream (ADR-0017).
+
+    Only the latest run of each Conversation is kept, with its events: starting a run deletes the
+    earlier ones. At most one run per Conversation is running.
+    """
+
+    __tablename__ = "stream_runs"
+    __table_args__ = (
+        Index(
+            "uq_stream_runs_running_conversation_id",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("status = 'running'"),
+        ),
+        CheckConstraint(
+            "(status = 'running') = (finished_at IS NULL)", name="finished_at_iff_not_running"
+        ),
+        CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="error_iff_failed"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str] = mapped_column(Text)
+    question_id: Mapped[uuid.UUID] = mapped_column(doc="Id the Question is stored with")
+    answer_id: Mapped[uuid.UUID] = mapped_column(doc="Id the Answer is stored with")
+    status: Mapped[RunStatus] = mapped_column(
+        _string_enum(RunStatus, "status"),
+        default=RunStatus.RUNNING,
+        server_default=RunStatus.RUNNING.value,
+    )
+    error: Mapped[str | None] = mapped_column(Text, doc="Why the run failed, for the user")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class StreamEvent(Base):
-    """One event of an answer's stream, kept so a reconnecting client can replay it."""
+    """One event of a run's stream, kept so a reconnecting client can replay it.
+
+    `seq` grows across the runs of a Conversation, so a client's replay cursor stays valid
+    when the next run starts.
+    """
 
     __tablename__ = "stream_events"
     __table_args__ = (
@@ -278,10 +329,7 @@ class StreamEvent(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    conversation_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
-    )
-    run_id: Mapped[uuid.UUID]
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stream_runs.id", ondelete="CASCADE"))
     seq: Mapped[int] = mapped_column(Integer)
     event: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _created_at()

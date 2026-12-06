@@ -107,6 +107,27 @@ jobs:
             sleep 2
           done
           curl -fsS http://localhost/api/documents | grep -Eq '"status":"(failed|indexed)"'
+          # A Question streams through Caddy until its run ends (failed with the placeholder key).
+          thread=$(python3 -c 'import uuid; print(uuid.uuid4())')
+          question='{"id":1,"method":"run.start","params":{"input":{"messages":[{"type":"human","content":"What does the smoke test say?"}]}}}'
+          curl -fsS -H 'content-type: application/json' -d "$question" "http://localhost/api/threads/$thread/commands" | grep -q '"type":"success"'
+          python3 - "$thread" <<'PYTHON'
+          import json, sys, urllib.request
+          request = urllib.request.Request(
+              f"http://localhost/api/threads/{sys.argv[1]}/stream/events",
+              data=b'{"channels": ["lifecycle"]}',
+              headers={"content-type": "application/json"},
+          )
+          with urllib.request.urlopen(request, timeout=60) as response:
+              for line in response:
+                  if line.startswith(b"data: "):
+                      data = json.loads(line[len(b"data: "):])["params"]["data"]
+                      if data["event"] in ("completed", "failed"):
+                          print("run ended:", data)
+                          break
+              else:
+                  sys.exit("the stream ended before the run")
+          PYTHON
           docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5).read().decode())"
       - name: Show the services and their logs
         if: always()

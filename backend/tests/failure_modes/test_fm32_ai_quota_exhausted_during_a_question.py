@@ -1,5 +1,7 @@
 """FM-32: the Gemini quota is exhausted during a Question: a clear message, nothing stored."""
 
+import uuid
+
 import httpx
 import pytest
 from fakes import execute, insert_document
@@ -17,6 +19,7 @@ from rag_fakes import (
     retrieved,
 )
 from sqlalchemy.ext.asyncio import create_async_engine
+from streams import question_input, run_events, threads_on
 
 from two_step_rag_app.api.errors import install_error_handlers
 from two_step_rag_app.rag.errors import AiQuotaExhaustedError
@@ -86,3 +89,16 @@ async def test_the_api_answers_503_with_the_message() -> None:
 
     assert response.status_code == 503
     assert response.json() == {"code": "ai_quota_exhausted", "message": MESSAGE, "document": None}
+
+
+async def test_a_streamed_answer_fails_with_the_quota_message(database: DatabaseSettings) -> None:
+    thread_id = uuid.uuid4()
+    model = FailingChatModel(error=GoogleRateLimitError("429 RESOURCE_EXHAUSTED"))
+
+    async with threads_on(database, fake_graph(model, FakeRetriever(retrieved()))) as threads:
+        await threads.start_run(thread_id, question_input("When does it open?"))
+        events = await run_events(threads, thread_id)
+
+    assert events[-1]["params"]["data"]["event"] == "failed"
+    assert events[-1]["params"]["data"]["error"] == MESSAGE
+    assert await execute(database, "SELECT count(*) FROM messages") == [(0,)]

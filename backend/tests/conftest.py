@@ -74,6 +74,7 @@ APPLICATION_TABLES = (
     "conversations",
     "messages",
     "citations",
+    "stream_runs",
     "stream_events",
     "job_runs",
 )

@@ -78,6 +78,7 @@ def test_api_serves_the_application_on_port_8000(
     assert (call["host"], call["port"]) == ("0.0.0.0", 8000)  # noqa: S104
     assert call["log_config"] == logs.logging_config()
     assert call["forwarded_allow_ips"] == "127.0.0.1"
+    assert call["timeout_graceful_shutdown"] == 5
     assert logging_configured == [None]
 
 
