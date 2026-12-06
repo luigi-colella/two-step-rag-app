@@ -89,3 +89,13 @@ repos:
         files: ^frontend/
         pass_filenames: false
         stages: [pre-push]
+
+      # The API client's types follow the api's routes (ADR-0031): regenerated here, the hook
+      # fails when frontend/openapi.json or frontend/src/api/schema.ts change.
+      - id: api-client
+        name: frontend API client up to date with the api
+        entry: npm --prefix frontend run generate:api
+        language: system
+        files: ^(backend/(src/|uv\.lock$)|frontend/(openapi\.json|src/api/schema\.ts|scripts/|package-lock\.json))
+        pass_filenames: false
+        stages: [pre-push]

@@ -57,8 +57,16 @@ jobs:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
+        with:
+          working-directory: backend
+          enable-cache: true
       - name: Install dependencies
         run: npm ci
+      - name: API client up to date with the api (ADR-0031)
+        run: |
+          npm run generate:api
+          git diff --exit-code -- openapi.json src/api/schema.ts
       - name: ESLint
         run: npm run lint
       - name: Typecheck
@@ -138,6 +146,58 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
+  e2e:
+    name: End-to-end tests on the compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: compose.yaml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create .env with throwaway passwords
+        # The placeholder Gemini key makes uploaded Documents end failed instead of indexed.
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^RABBITMQ_PASSWORD=$/RABBITMQ_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^GOOGLE_API_KEY=$/GOOGLE_API_KEY=ci-placeholder-key/" .env
+      - name: Build the images
+        run: docker compose build
+      - name: Start the stack and wait until every service is healthy
+        run: docker compose up -d --wait --wait-timeout 180
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright
+        working-directory: frontend
+        run: npm run e2e
+      - name: Keep the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+      - name: Show the services and their logs
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color
+      - name: Remove the stack and its volumes
+        if: always()
+        run: docker compose down --volumes
+
   repository:
     name: Repository hygiene and secret scan
     runs-on: ubuntu-latest
@@ -156,5 +216,5 @@ jobs:
         # The pre-push gate minus the backend and frontend hooks, which run in their own jobs.
         # A new hook that is not listed here also runs in this job, so CI never drops a check.
         env:
-          SKIP: ruff-check,ruff-format,pyright,pytest,frontend-lint,frontend-typecheck,frontend-test
+          SKIP: ruff-check,ruff-format,pyright,pytest,frontend-lint,frontend-typecheck,frontend-test,api-client
         run: uv run --locked pre-commit run --all-files --hook-stage pre-push --show-diff-on-failure

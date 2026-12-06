@@ -98,6 +98,21 @@ Routes under `/api`, described in the OpenAPI document at `/api/openapi.json`. R
 
 Every request counts against per-IP rate limits ([ADR-0028](adr/0028-per-ip-rate-limits-in-the-api.md)). Each response carries an `X-Request-ID` header, also written in the api's JSON logs.
 
+## Frontend
+
+A single-page React application (`frontend/`) built from Cloudscape components ([ADR-0018](adr/0018-cloudscape-design-system.md)) and served by Caddy, which answers every path that is not a file with `index.html`.
+
+| Path | Page |
+|---|---|
+| `/` | Redirects to `/documents`. |
+| `/documents` | The Library: upload, statuses, Retry, Retry all failed, Replace and Delete, with a help panel. |
+
+* **API client.** `src/api/schema.ts` holds the types of the api's routes, generated from `frontend/openapi.json`, which the backend writes (`npm --prefix frontend run generate:api`, [ADR-0031](adr/0031-api-client-types-generated-with-openapi-typescript.md)). Requests go through `openapi-fetch`; any refusal becomes an `ApiError` carrying the api's `code` and user-facing `message` (FM-57 for answers that are not refusals).
+* **Server state.** TanStack Query caches the list of Documents and reads it again every 2 seconds while a Document is `pending` or `processing`, and after every change.
+* **Routing.** React Router; the side navigation follows links without reloading the page.
+* **Uploads.** A refused upload opens the dialog its `code` asks for: a Pending Upload (202) the scripts dialog, `name_conflict` the Replace / Keep both dialog, `duplicate` the duplicate dialog; any other refusal is a notification with the api's message.
+* **Tests.** Vitest with Testing Library and Cloudscape's test utilities, against an in-memory fake of the api's routes (`tests/fakeApi.ts`), 100% coverage. Playwright end-to-end tests (`e2e/`) run in Chromium against the compose stack, locally and in CI.
+
 ## Upload flow
 
 ```mermaid

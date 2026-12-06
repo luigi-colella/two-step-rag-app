@@ -1,6 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
+// Tests format dates in one time zone, whatever the machine's.
+process.env.TZ = 'UTC'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],

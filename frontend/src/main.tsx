@@ -1,4 +1,5 @@
 import '@cloudscape-design/global-styles/index.css'
+import { QueryClient } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
@@ -10,6 +11,6 @@ if (container === null) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <App queryClient={new QueryClient()} />
   </StrictMode>,
 )

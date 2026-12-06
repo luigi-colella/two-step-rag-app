@@ -95,6 +95,15 @@ npm --prefix frontend run test         # tests, 100% coverage required
 npm --prefix frontend run lint         # ESLint
 npm --prefix frontend run typecheck    # TypeScript (strict)
 npm --prefix frontend run build        # production build
+npm --prefix frontend run generate:api # regenerate the API client's types after changing api routes
+```
+
+End-to-end tests drive Chromium against the compose stack on http://localhost (set `E2E_BASE_URL` for another address). They upload, replace and delete Documents whose names start with `e2e-`, and delete them afterwards:
+
+```bash
+npm --prefix frontend exec playwright install chromium   # once
+docker compose up -d --build --wait
+npm --prefix frontend run e2e
 ```
 
 ### Quality gate
@@ -105,7 +114,7 @@ uv run pre-commit run --all-files --hook-stage pre-push
 
 The pre-commit hook runs ruff, file checks and gitleaks on staged changes. The pre-push hook runs the full deterministic suite — both linters and type checkers, both test suites with coverage, and gitleaks over the whole history — and blocks the push when anything fails. CI runs the same checks on every push to `main`.
 
-The commands for regenerating the TypeScript API client and for triggering the evaluation workflow are added in their phases.
+The pre-push hook also regenerates the API client's types and fails when they change; commit the regenerated `frontend/openapi.json` and `frontend/src/api/schema.ts`. CI additionally runs the end-to-end tests on the compose stack. The command for triggering the evaluation workflow is added in its phase.
 
 ## Documentation
 

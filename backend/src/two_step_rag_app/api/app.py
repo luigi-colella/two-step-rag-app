@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from langchain.chat_models import init_chat_model
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
@@ -34,6 +35,11 @@ from two_step_rag_app.streaming.threads import Threads
 
 API_PREFIX = "/api"
 """Prefix of every route that Caddy proxies to the api."""
+
+
+def operation_id(route: APIRoute) -> str:
+    """Name each operation after its route function, which the generated client's functions use."""
+    return route.name
 
 
 def model_display_name(chat_model: str) -> str:
@@ -127,6 +133,7 @@ def create_app(
         openapi_url=f"{API_PREFIX}/openapi.json",
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
+        generate_unique_id_function=operation_id,
     )
     app.state.conversations = conversations
     app.state.threads = threads
