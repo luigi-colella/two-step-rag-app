@@ -23,6 +23,9 @@ Use the earlier turns only to resolve what the last question refers to; keep its
 its language, and do not answer it.
 Reply with the standalone question only."""
 
+LAST_QUESTION_LABEL = "Last question:"
+"""Introduces the Question to rewrite, after the earlier turns."""
+
 ANSWER_INSTRUCTIONS = f"""\
 You answer the user's question using only the numbered sources in the user message.
 

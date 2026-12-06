@@ -13,7 +13,7 @@ let prefix = ''
 
 test.beforeEach(async ({ page }) => {
   prefix = uniquePrefix()
-  await page.goto('/')
+  await page.goto('/documents')
   await expect(page.getByRole('heading', { level: 1, name: /Documents/ })).toBeVisible()
 })
 
@@ -29,8 +29,8 @@ test('an uploaded file is listed and leaves ingestion', async ({ page }) => {
   await expect(page.getByText(`${name} uploaded`)).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: name })
   await expect(row).toBeVisible()
-  // Indexed with a working Gemini key; failed with the placeholder key of CI.
-  await expect(row.getByText(/^(Indexed|Failed)$/)).toBeVisible({ timeout: 45_000 })
+  // The stack of the end-to-end tests embeds with fake models (ADR-0032).
+  await expect(row.getByText('Indexed', { exact: true })).toBeVisible({ timeout: 45_000 })
 })
 
 test('a file with Markdown that is not supported yet is rejected with the reason', async ({ page, request }) => {
@@ -141,4 +141,18 @@ test('the help panel explains how to update a Document', async ({ page }) => {
   await page.getByText('Info', { exact: true }).click()
 
   await expect(page.getByRole('heading', { name: 'Updating a document' })).toBeVisible()
+})
+
+test('a document opens with its front matter and its text, HTML shown as written', async ({ page }) => {
+  const name = `${prefix}-guide.md`
+  const marker = uniqueText('Guide').split('\n')[2] ?? ''
+  await upload(page, name, `---\ntitle: ${prefix} guide\nowner: Operations\n---\n# Guide\n\nPress <b>Start</b> first.\n\n${marker}\n`)
+  await expect(page.getByText(`${prefix} guide uploaded`)).toBeVisible()
+
+  await page.getByRole('link', { name: `${prefix} guide` }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: `${prefix} guide` })).toBeVisible()
+  await expect(page.getByText('Operations')).toBeVisible()
+  await expect(page.getByText('Press <b>Start</b> first.')).toBeVisible()
+  await expect(page.locator('b')).toHaveCount(0)
 })

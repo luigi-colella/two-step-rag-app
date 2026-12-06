@@ -70,6 +70,16 @@ class DocumentNotFoundError(LibraryError):
         super().__init__("This document does not exist. It may have been deleted.")
 
 
+class PassageNotFoundError(LibraryError):
+    """The Document has no Chunk with this id, or its text no longer contains the Chunk."""
+
+    code = "passage_not_found"
+
+    def __init__(self) -> None:
+        """Explain that the cited passage cannot be shown."""
+        super().__init__("The cited passage could not be found in this document.")
+
+
 class PendingUploadNotFoundError(LibraryError):
     """No Pending Upload has this id: it was confirmed, cancelled or purged."""
 

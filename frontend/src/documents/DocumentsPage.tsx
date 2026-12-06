@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between'
 import Table, { type TableProps } from '@cloudscape-design/components/table'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { ApiError, type DocumentSummary, type ExistingDocument, type PendingUpload } from '../api/client.ts'
 import { errorMessage, formatDateTime, formatSize } from '../format.ts'
 import { Shell } from '../layout/Shell.tsx'
@@ -47,6 +48,22 @@ function documentsQueued(count: number): string {
   return count === 1 ? '1 document is queued for indexing again.' : `${String(count)} documents are queued for indexing again.`
 }
 
+function DocumentLink({ document }: { document: DocumentSummary }) {
+  const navigate = useNavigate()
+  const href = `/documents/${document.id}`
+  return (
+    <Link
+      href={href}
+      onFollow={(event) => {
+        event.preventDefault()
+        void navigate(href)
+      }}
+    >
+      {document.title}
+    </Link>
+  )
+}
+
 function columns(onAction: (action: RowAction, document: DocumentSummary) => void) {
   const definitions: TableProps.ColumnDefinition<DocumentSummary>[] = [
     {
@@ -54,10 +71,12 @@ function columns(onAction: (action: RowAction, document: DocumentSummary) => voi
       header: 'Title',
       cell: (document) =>
         document.title === document.file_name ? (
-          document.title
+          <DocumentLink document={document} />
         ) : (
           <>
-            <Box display="block">{document.title}</Box>
+            <Box display="block">
+              <DocumentLink document={document} />
+            </Box>
             <Box variant="small" color="text-body-secondary">
               {document.file_name}
             </Box>

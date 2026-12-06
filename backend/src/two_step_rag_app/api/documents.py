@@ -37,6 +37,18 @@ class DocumentDetails(DocumentSummary):
     citing_answers: int
 
 
+class Passage(BaseModel):
+    """Where a cited Chunk lies in its Document's text, to highlight it.
+
+    `start` and `end` count Unicode code points of `content`: the passage is `content[start:end]`.
+    """
+
+    chunk_id: uuid.UUID
+    heading_path: str
+    start: int
+    end: int
+
+
 class ScriptElementOut(BaseModel):
     """A `<script>` element that confirming removes."""
 
@@ -243,5 +255,30 @@ def library_router(library: Library, *, api_limit: RateLimit, upload_limit: Rate
     async def cancel_pending_upload(pending_upload_id: uuid.UUID) -> None:  # pyright: ignore[reportUnusedFunction] - registered by the decorator
         """Discard the upload."""
         await library.cancel(pending_upload_id)
+
+    return router
+
+
+def passages_router(library: Library, *, api_limit: RateLimit) -> APIRouter:
+    """Route that finds cited passages in Documents; it counts against `api_limit`."""
+    router = APIRouter(
+        dependencies=[Depends(api_limit)],
+        responses=_errors(status.HTTP_429_TOO_MANY_REQUESTS),
+    )
+
+    @router.get(
+        "/documents/{document_id}/passages/{chunk_id}",
+        tags=["documents"],
+        responses=_errors(status.HTTP_404_NOT_FOUND),
+    )
+    async def get_passage(document_id: uuid.UUID, chunk_id: uuid.UUID) -> Passage:  # pyright: ignore[reportUnusedFunction] - registered by the decorator
+        """Return where a Chunk of the Document lies in its text, such as a cited passage."""
+        passage = await library.passage(document_id, chunk_id)
+        return Passage(
+            chunk_id=passage.chunk_id,
+            heading_path=passage.heading_path,
+            start=passage.span.start,
+            end=passage.span.end,
+        )
 
     return router

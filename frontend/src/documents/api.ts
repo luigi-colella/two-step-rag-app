@@ -1,5 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
-import { api, send, type DocumentDetails, type DocumentSummary, type PendingUpload } from '../api/client.ts'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import {
+  api,
+  send,
+  type DocumentDetails,
+  type DocumentSummary,
+  type Passage,
+  type PendingUpload,
+} from '../api/client.ts'
 
 /** What an upload, a Replace or a confirmed Pending Upload leads to. */
 export type UploadOutcome =
@@ -38,6 +45,11 @@ export async function listDocuments(): Promise<DocumentSummary[]> {
 export async function getDocument(documentId: string): Promise<DocumentDetails> {
   return (await send(api.GET('/api/documents/{document_id}', { params: { path: { document_id: documentId } } })))
     .data
+}
+
+export async function getPassage(documentId: string, chunkId: string): Promise<Passage> {
+  const path = { document_id: documentId, chunk_id: chunkId }
+  return (await send(api.GET('/api/documents/{document_id}/passages/{chunk_id}', { params: { path } }))).data
 }
 
 export async function uploadDocument(file: File, { keepBoth = false } = {}): Promise<UploadOutcome> {
@@ -101,5 +113,13 @@ export function useDocumentDetails(documentId: string) {
     // Always the current count: it is shown before a deletion.
     staleTime: 0,
     gcTime: 0,
+  })
+}
+
+/** Where a cited Chunk lies in its Document's text; nothing to read without a Chunk. */
+export function usePassage(documentId: string, chunkId: string | null) {
+  return useQuery({
+    queryKey: [...DOCUMENTS_KEY, documentId, 'passages', chunkId],
+    queryFn: chunkId === null ? skipToken : () => getPassage(documentId, chunkId),
   })
 }

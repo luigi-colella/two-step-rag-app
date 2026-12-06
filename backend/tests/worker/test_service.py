@@ -1,6 +1,7 @@
 """The worker consumes the jobs the api publishes: an upload ends `indexed` (end to end)."""
 
 import asyncio
+import logging
 import signal
 from pathlib import Path
 
@@ -18,7 +19,11 @@ from two_step_rag_app.worker.service import run_worker
 
 
 def _worker_settings(
-    database: DatabaseSettings, broker: BrokerSettings, heartbeat: Path
+    database: DatabaseSettings,
+    broker: BrokerSettings,
+    heartbeat: Path,
+    *,
+    fake_ai_models: bool = False,
 ) -> WorkerSettings:
     return WorkerSettings(
         **database.model_dump(),
@@ -26,6 +31,7 @@ def _worker_settings(
         google_api_key=SecretStr("unused"),
         heartbeat_file=heartbeat,
         heartbeat_interval_seconds=0.1,
+        fake_ai_models=fake_ai_models,
     )
 
 
@@ -64,6 +70,28 @@ async def test_an_uploaded_document_ends_indexed(
     assert uploaded.json()["status"] == "pending"
     assert details.json()["status"] == "indexed"
     assert heartbeat.exists()
+
+
+async def test_with_fake_models_a_document_is_indexed_without_gemini(
+    database: DatabaseSettings,
+    broker: BrokerSettings,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    stop = asyncio.Event()
+    settings = _worker_settings(database, broker, tmp_path / "beat", fake_ai_models=True)
+    with caplog.at_level(logging.WARNING):
+        worker = asyncio.create_task(run_worker(settings, stop=stop))
+        app = create_app(api_settings(database, **broker.model_dump()))
+        try:
+            async with serve(app) as client:
+                uploaded = await upload(client, "guide.md", "# Guide\n\nHow to use it.")
+                await _wait_for_status(client, uploaded.json()["id"], "indexed")
+        finally:
+            stop.set()
+            await asyncio.wait_for(worker, timeout=10)
+
+    assert "FAKE_AI_MODELS is on" in caplog.text
 
 
 @pytest.mark.usefixtures("restore_signal_handlers")

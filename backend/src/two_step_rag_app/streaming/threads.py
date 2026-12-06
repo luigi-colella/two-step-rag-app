@@ -272,10 +272,6 @@ class Threads:
             created_at=created_at,
         )
 
-    async def exists(self, thread_id: uuid.UUID) -> bool:
-        """Tell whether the thread exists: a Question was asked in it."""
-        return await self._conversations.transcript(thread_id) is not None
-
     async def subscribe(
         self, thread_id: uuid.UUID, subscription: Subscription, since: int | None = None
     ) -> AsyncGenerator[ProtocolEvent]:

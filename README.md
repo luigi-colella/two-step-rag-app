@@ -98,11 +98,11 @@ npm --prefix frontend run build        # production build
 npm --prefix frontend run generate:api # regenerate the API client's types after changing api routes
 ```
 
-End-to-end tests drive Chromium against the compose stack on http://localhost (set `E2E_BASE_URL` for another address). They upload, replace and delete Documents whose names start with `e2e-`, and delete them afterwards:
+End-to-end tests drive Chromium against the compose stack on http://localhost (set `E2E_BASE_URL` for another address). They upload, replace and delete Documents whose names start with `e2e-`, and delete them afterwards. The chat tests need the stack started with deterministic fake models (`FAKE_AI_MODELS=true`, [ADR-0032](docs/adr/0032-fake-ai-models-for-end-to-end-tests.md)), as CI does:
 
 ```bash
 npm --prefix frontend exec playwright install chromium   # once
-docker compose up -d --build --wait
+FAKE_AI_MODELS=true docker compose up -d --build --wait
 npm --prefix frontend run e2e
 ```
 

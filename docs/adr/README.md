@@ -35,3 +35,4 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0029](0029-langchain-markdown-splitting-and-unsupported-markdown.md) | LangChain Markdown splitting and rejection of unsupported Markdown | accepted |
 | [0030](0030-retrieval-cutoff-on-similarity-or-keyword-match.md) | Retrieval cutoff on similarity or keyword match | accepted |
 | [0031](0031-api-client-types-generated-with-openapi-typescript.md) | API client types generated with openapi-typescript | accepted |
+| [0032](0032-fake-ai-models-for-end-to-end-tests.md) | Fake AI models for end-to-end tests | accepted |

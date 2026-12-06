@@ -5,8 +5,9 @@
 * `GET /threads/{id}/state` and `POST /threads/{id}/history`: the thread state.
 
 A thread is a Conversation with the same id; the first `run.start` creates it. Commands are
-answered in the protocol's own terms (`success` or `error` bodies); a thread that does not
-exist is a 404.
+answered in the protocol's own terms (`success` or `error` bodies). The state of a thread that
+does not exist is a 404; its event stream waits for the events of its first run, because the
+client subscribes to a new Conversation before asking its first Question.
 """
 
 import json
@@ -102,11 +103,6 @@ def threads_router(threads: Threads, *, api_limit: RateLimit) -> APIRouter:
     """Routes of threads; every route counts against `api_limit`."""
     router = APIRouter(dependencies=[Depends(api_limit)], tags=["threads"])
 
-    async def existing_thread(thread_id: uuid.UUID) -> uuid.UUID:
-        if not await threads.exists(thread_id):
-            raise ConversationNotFoundError
-        return thread_id
-
     async def current_state(thread_id: uuid.UUID) -> dict[str, Any]:
         state = await threads.state(thread_id)
         if state is None:
@@ -122,9 +118,12 @@ def threads_router(threads: Threads, *, api_limit: RateLimit) -> APIRouter:
 
     @router.post("/threads/{thread_id}/stream/events", response_class=EventSourceResponse)
     async def stream_events(  # pyright: ignore[reportUnusedFunction] - registered by the decorator
-        thread_id: Annotated[uuid.UUID, Depends(existing_thread)], request: EventStreamRequest
+        thread_id: uuid.UUID, request: EventStreamRequest
     ) -> AsyncIterable[ServerSentEvent]:
-        """Stream the thread's events after `since`, then the new ones, until the client leaves."""
+        """Stream the thread's events after `since`, then the new ones, until the client leaves.
+
+        A thread that does not exist yet streams the events of its first run once it starts.
+        """
         subscription = _subscription(request)
         async for event in threads.subscribe(thread_id, subscription, request.since):
             yield ServerSentEvent(raw_data=json.dumps(event), event="message", id=event["event_id"])

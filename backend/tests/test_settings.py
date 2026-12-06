@@ -11,6 +11,7 @@ from two_step_rag_app.settings import (
     ApiSettings,
     BrokerSettings,
     DatabaseSettings,
+    FakeModelSettings,
     HeartbeatSettings,
     QuestionSettings,
     SchedulerSettings,
@@ -201,3 +202,16 @@ def test_the_retrieval_settings_are_bounded(
 
     with pytest.raises(ValidationError, match=variable.lower()):
         QuestionSettings.from_env()
+
+
+def test_fake_models_are_off_unless_asked_for_and_shared_by_api_and_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert FakeModelSettings().fake_ai_models is False
+    assert issubclass(ApiSettings, FakeModelSettings)
+    assert issubclass(WorkerSettings, FakeModelSettings)
+    assert not issubclass(SchedulerSettings, FakeModelSettings)
+
+    monkeypatch.setenv("FAKE_AI_MODELS", "true")
+
+    assert FakeModelSettings.from_env().fake_ai_models is True

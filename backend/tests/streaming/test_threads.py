@@ -136,6 +136,7 @@ async def test_a_run_streams_the_answer_then_its_status_and_the_stored_thread(
                         "title": chunk.title,
                         "heading_path": chunk.heading_path,
                         "excerpt": chunk.content,
+                        "document_deleted_at": None,
                     }
                 ],
             },
@@ -227,7 +228,6 @@ async def test_an_invalid_question_starts_nothing(
             await threads.start_run(thread_id, run_input)
 
         assert await threads.state(thread_id) is None
-        assert not await threads.exists(thread_id)
 
 
 async def test_the_state_tells_whether_a_question_is_being_answered(
@@ -400,6 +400,7 @@ async def test_a_document_still_cited_keeps_its_fields_in_the_thread(
             "title": "Guide",
             "heading_path": chunk.heading_path,
             "excerpt": chunk.content,
+            "document_deleted_at": None,
         }
     ]
 

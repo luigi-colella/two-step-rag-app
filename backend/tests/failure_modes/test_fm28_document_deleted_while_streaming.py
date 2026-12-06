@@ -58,3 +58,4 @@ async def test_the_answer_completes_and_cites_a_deleted_document(
     assert citation["title"] is None
     assert citation["excerpt"] is None
     assert citation["heading_path"] is None
+    assert citation["document_deleted_at"] is not None

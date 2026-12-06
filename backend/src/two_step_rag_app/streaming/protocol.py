@@ -98,6 +98,9 @@ def _citation(citation: StoredCitation) -> dict[str, Any]:
         "title": citation.title,
         "heading_path": citation.heading_path,
         "excerpt": citation.excerpt,
+        "document_deleted_at": (
+            None if (deleted_at := citation.document_deleted_at) is None else deleted_at.isoformat()
+        ),
     }
 
 
@@ -108,7 +111,11 @@ def answer_payload(answer_id: uuid.UUID, answer: GraphAnswer) -> dict[str, Any]:
 
 
 def _stored_answer(message: StoredMessage) -> dict[str, Any]:
-    """Describe an Answer in the thread state; a deleted Document's fields are `null`."""
+    """Describe an Answer in the thread state.
+
+    A Citation of a deleted Document has `null` Document fields and the deletion time in
+    `document_deleted_at`.
+    """
     return {
         "message_id": str(message.id),
         "status": None if message.answer_status is None else message.answer_status.value,

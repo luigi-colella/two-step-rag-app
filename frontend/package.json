@@ -15,8 +15,12 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@cloudscape-design/chat-components": "^1.0.198",
     "@cloudscape-design/components": "^3.0.1433",
     "@cloudscape-design/global-styles": "^1.0.72",
+    "@langchain/core": "1.5.2",
+    "@langchain/langgraph-sdk": "1.17.0",
+    "@langchain/react": "1.3.0",
     "@tanstack/react-query": "^5.108.6",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",

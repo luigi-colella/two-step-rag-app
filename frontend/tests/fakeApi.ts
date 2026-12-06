@@ -1,4 +1,12 @@
-import type { DocumentDetails, DocumentSummary, ExistingDocument, PendingUpload } from '../src/api/client.ts'
+import type {
+  ConversationSummary,
+  DocumentDetails,
+  DocumentSummary,
+  ExistingDocument,
+  Passage,
+  PendingUpload,
+} from '../src/api/client.ts'
+import { FakeThreads } from './fakeThreads.ts'
 
 /** A request the fake api received. */
 export interface Received {
@@ -75,6 +83,11 @@ export class FakeApi {
   readonly citingAnswers = new Map<string, number>()
   readonly pendingUploads = new Map<string, PendingUpload & { content: string; replaces: string | null }>()
   readonly received: Received[] = []
+  readonly threads = new FakeThreads()
+  conversations: ConversationSummary[] = []
+  frontMatter: DocumentDetails['front_matter'] = null
+  /** Passages by `<document id>/<chunk id>`. */
+  readonly passages = new Map<string, Passage>()
   private readonly overrides: { method: string; path: RegExp; handler: Handler; once: boolean }[] = []
 
   constructor(documents: DocumentSummary[] = []) {
@@ -86,7 +99,8 @@ export class FakeApi {
     this.overrides.unshift({ method, path, handler, once })
   }
 
-  readonly fetch = async (request: Request): Promise<Response> => {
+  readonly fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
+    const request = input instanceof Request ? input : new Request(input, init)
     const path = new URL(request.url).pathname
     const override = this.overrides.find((entry) => entry.method === request.method && entry.path.test(path))
     if (override !== undefined) {
@@ -107,9 +121,17 @@ export class FakeApi {
   private async route(request: Request, path: string): Promise<Response> {
     const received: Received = { method: request.method, path }
     this.received.push(received)
-    const [, , collection, id, action] = path.split('/')
+    const thread = await this.threads.handle(request, path)
+    if (thread !== null) {
+      return thread
+    }
+    const [, , collection, id, action, actionId] = path.split('/')
     const key = `${request.method} ${collection ?? ''}${id === undefined ? '' : '/:id'}${action === undefined ? '' : `/${action}`}`
     switch (key) {
+      case 'GET conversations':
+        return json(this.conversations)
+      case 'GET documents/:id/passages':
+        return this.passage(id ?? '', actionId ?? '')
       case 'GET documents':
         return json(this.documents)
       case 'POST documents': {
@@ -206,10 +228,20 @@ export class FakeApi {
     const details: DocumentDetails = {
       ...document,
       content: this.contents.get(id) ?? '',
-      front_matter: null,
+      front_matter: this.frontMatter,
       citing_answers: this.citingAnswers.get(id) ?? 0,
     }
     return json(details)
+  }
+
+  private passage(documentId: string, chunkId: string): Response {
+    if (!this.documents.some((document) => document.id === documentId)) {
+      return refusal(404, 'document_not_found', 'This document does not exist. It may have been deleted.')
+    }
+    const passage = this.passages.get(`${documentId}/${chunkId}`)
+    return passage === undefined
+      ? refusal(404, 'passage_not_found', 'The cited passage could not be found in this document.')
+      : json(passage)
   }
 
   private remove(id: string): Response {

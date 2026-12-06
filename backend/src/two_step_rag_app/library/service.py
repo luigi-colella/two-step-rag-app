@@ -30,10 +30,12 @@ from two_step_rag_app.library.errors import (
     IngestNotQueuedError,
     NameConflictError,
     NotRetryableError,
+    PassageNotFoundError,
     PendingUploadExpiredError,
     PendingUploadNotFoundError,
 )
 from two_step_rag_app.library.fingerprint import FINGERPRINT_VERSION
+from two_step_rag_app.library.passages import PassageSpan, locate_passage
 from two_step_rag_app.library.scripts import ScriptElement
 from two_step_rag_app.library.uploads import PreparedUpload, confirmation_message, prepare_upload
 from two_step_rag_app.library.validation import validate_upload
@@ -64,6 +66,15 @@ class DocumentDetails:
 
     document: Document
     citing_answers: int
+
+
+@dataclass(frozen=True)
+class Passage:
+    """Where a Chunk lies in its Document's text, and the headings above it."""
+
+    chunk_id: uuid.UUID
+    heading_path: str
+    span: PassageSpan
 
 
 class Library:
@@ -123,6 +134,26 @@ class Library:
                 )
             )
             return DocumentDetails(document=document, citing_answers=citing_answers or 0)
+
+    async def passage(self, document_id: uuid.UUID, chunk_id: uuid.UUID) -> Passage:
+        """Return where the Chunk `chunk_id` lies in the text of the Document `document_id`."""
+        async with self._sessions() as session:
+            content = await session.scalar(
+                select(Document.content).where(Document.id == document_id)
+            )
+            if content is None:
+                raise DocumentNotFoundError
+            chunk = (
+                await session.execute(
+                    select(
+                        Chunk.content, Chunk.langchain_metadata["heading_path"].as_string()
+                    ).where(Chunk.langchain_id == chunk_id, Chunk.document_id == document_id)
+                )
+            ).one_or_none()
+        span = None if chunk is None else locate_passage(content, chunk[0])
+        if chunk is None or span is None:
+            raise PassageNotFoundError
+        return Passage(chunk_id, chunk[1] or "", span)
 
     async def upload(
         self, file_name: str, data: bytes, *, keep_both: bool = False

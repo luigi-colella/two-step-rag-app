@@ -80,6 +80,8 @@ services:
       # The api embeds Questions and answers them with the chat model (ADR-0006, ADR-0030).
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY in .env}
       CHAT_MODEL: ${CHAT_MODEL:-}
+      # Deterministic fake models for end-to-end tests only (ADR-0032).
+      FAKE_AI_MODELS: ${FAKE_AI_MODELS:-}
       RETRIEVAL_MIN_SIMILARITY: ${RETRIEVAL_MIN_SIMILARITY:-}
       RETRIEVAL_TOP_K: ${RETRIEVAL_TOP_K:-}
       # LangSmith tracing, off unless enabled (ADR-0019); the EU region by default.
@@ -108,6 +110,7 @@ services:
       DOCUMENTS_STUCK_AFTER_SECONDS: ${DOCUMENTS_STUCK_AFTER_SECONDS:-}
       # The worker embeds Chunks with Gemini (ADR-0006).
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY in .env}
+      FAKE_AI_MODELS: ${FAKE_AI_MODELS:-}
       INGEST_CONCURRENCY: ${INGEST_CONCURRENCY:-}
       INGEST_MAX_ATTEMPTS: ${INGEST_MAX_ATTEMPTS:-}
       INGEST_TIMEOUT_SECONDS: ${INGEST_TIMEOUT_SECONDS:-}

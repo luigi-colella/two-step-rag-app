@@ -6,6 +6,8 @@ export type DocumentDetails = components['schemas']['DocumentDetails']
 export type DocumentStatus = components['schemas']['DocumentStatus']
 export type ExistingDocument = components['schemas']['ExistingDocument']
 export type PendingUpload = components['schemas']['PendingUploadOut']
+export type Passage = components['schemas']['Passage']
+export type ConversationSummary = components['schemas']['ConversationSummary']
 
 /** The api's routes, typed from its OpenAPI document. */
 export const api = createClient<paths>({

@@ -15,6 +15,7 @@ from two_step_rag_app.library.errors import (
     ExistingDocumentError,
     IngestNotQueuedError,
     LibraryError,
+    PassageNotFoundError,
     PendingUploadExpiredError,
     PendingUploadNotFoundError,
 )
@@ -48,6 +49,7 @@ class ErrorBody(BaseModel):
 
 _LIBRARY_STATUS: dict[type[LibraryError], int] = {
     DocumentNotFoundError: status.HTTP_404_NOT_FOUND,
+    PassageNotFoundError: status.HTTP_404_NOT_FOUND,
     PendingUploadNotFoundError: status.HTTP_404_NOT_FOUND,
     PendingUploadExpiredError: status.HTTP_410_GONE,
     IngestNotQueuedError: status.HTTP_503_SERVICE_UNAVAILABLE,

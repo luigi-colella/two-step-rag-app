@@ -13,6 +13,7 @@ from langchain_core.embeddings import Embeddings
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.clock import Clock, utc_now
+from two_step_rag_app.fake_models import fake_embeddings
 from two_step_rag_app.heartbeat import beat_until_stopped, install_stop_handlers
 from two_step_rag_app.ingestion.embeddings import gemini_embeddings
 from two_step_rag_app.ingestion.indexer import Indexer
@@ -39,8 +40,12 @@ async def run_worker(
 ) -> None:
     """Consume ingest and scheduled jobs until `stop` is set, by default on SIGTERM or SIGINT.
 
-    `embeddings` replaces the Gemini model and `clock` the current time, for tests.
+    `embeddings` replaces the Gemini model and `clock` the current time, for tests. With
+    `FAKE_AI_MODELS` the embeddings are deterministic fakes (ADR-0032).
     """
+    if settings.fake_ai_models:
+        logger.warning("FAKE_AI_MODELS is on: Documents get fake embeddings, for end-to-end tests")
+        embeddings = fake_embeddings()
     if stop is None:
         stop = asyncio.Event()
         install_stop_handlers(stop)

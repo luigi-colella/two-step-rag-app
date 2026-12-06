@@ -138,6 +138,7 @@ async def test_every_run_ends_with_one_answer_event_on_the_custom_channel() -> N
                     "title": "Handbook",
                     "heading_path": "Handbook › Hours",  # noqa: RUF001 - the heading path separator
                     "excerpt": "The office opens at 9:00.",
+                    "document_deleted_at": None,
                 }
             ],
         }

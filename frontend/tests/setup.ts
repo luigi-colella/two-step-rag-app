@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { File as NodeFile } from 'node:buffer'
 import { afterEach, vi } from 'vitest'
 
@@ -8,6 +8,9 @@ import { afterEach, vi } from 'vitest'
 // is taken from a form read by Node's Response.
 const NodeFormData = (await new Response(new URLSearchParams()).formData()).constructor
 Object.assign(globalThis, { File: NodeFile, FormData: NodeFormData })
+
+// The chat page is loaded on demand: its first render waits for the module to be imported.
+configure({ asyncUtilTimeout: 10_000 })
 
 afterEach(() => {
   cleanup()

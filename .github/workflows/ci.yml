@@ -157,12 +157,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Create .env with throwaway passwords
-        # The placeholder Gemini key makes uploaded Documents end failed instead of indexed.
+        # Deterministic fake models replace Gemini (ADR-0032): the placeholder key is never used.
         run: |
           cp .env.example .env
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
           sed -i "s/^RABBITMQ_PASSWORD=$/RABBITMQ_PASSWORD=$(openssl rand -hex 16)/" .env
           sed -i "s/^GOOGLE_API_KEY=$/GOOGLE_API_KEY=ci-placeholder-key/" .env
+          sed -i "s/^FAKE_AI_MODELS=$/FAKE_AI_MODELS=true/" .env
       - name: Build the images
         run: docker compose build
       - name: Start the stack and wait until every service is healthy

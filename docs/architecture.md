@@ -95,6 +95,8 @@ Routes under `/api`, described in the OpenAPI document at `/api/openapi.json`. R
 | `POST /documents/{id}/replace` | Delete the Document and upload a file in its place, in one transaction. |
 | `POST /documents/{id}/retry`, `POST /documents/retry-failed` | Queue failed (or stuck) Documents again. |
 | `POST /pending-uploads/{id}/confirm`, `DELETE /pending-uploads/{id}` | Store the Pending Upload without its scripts, or discard it. |
+| `GET /documents/{id}/passages/{chunk_id}` | Where a Chunk (a cited passage) lies in the Document's text: `start` and `end` in code points, and its heading path. The Chunk is found by its characters that are not whitespace (FM-46); `passage_not_found` (404) when it is not the Document's or its text is not there (FM-58). |
+| `GET /conversations` | The 50 most recently active Conversations that have a stored message, with their titles. |
 
 Every request counts against per-IP rate limits ([ADR-0028](adr/0028-per-ip-rate-limits-in-the-api.md)). Each response carries an `X-Request-ID` header, also written in the api's JSON logs.
 
@@ -104,14 +106,17 @@ A single-page React application (`frontend/`) built from Cloudscape components (
 
 | Path | Page |
 |---|---|
-| `/` | Redirects to `/documents`. |
-| `/documents` | The Library: upload, statuses, Retry, Retry all failed, Replace and Delete, with a help panel. |
+| `/` | Redirects to `/chat`. |
+| `/chat` | Starts a Conversation: redirects to `/chat/<new UUID>`; the first Question creates it. |
+| `/chat/:conversationId` | A Conversation: its Questions and Answers streamed with `useStream` and `HttpAgentServerAdapter` ([ADR-0017](adr/0017-streaming-with-langchain-event-streaming.md)), each Answer with its citation popovers, Answer Status, model name and, when it cites a deleted Document, an alert with **Ask again with current documents** (FM-29); a help panel. |
+| `/documents` | The Library: upload, statuses, Retry, Retry all failed, Replace and Delete, with a help panel. Titles open the document view. |
+| `/documents/:documentId` | A Document: details, front matter and its text as written (Markdown and HTML shown as text, never rendered); `?passage=<chunk id>` highlights a cited passage and scrolls to it. |
 
 * **API client.** `src/api/schema.ts` holds the types of the api's routes, generated from `frontend/openapi.json`, which the backend writes (`npm --prefix frontend run generate:api`, [ADR-0031](adr/0031-api-client-types-generated-with-openapi-typescript.md)). Requests go through `openapi-fetch`; any refusal becomes an `ApiError` carrying the api's `code` and user-facing `message` (FM-57 for answers that are not refusals).
 * **Server state.** TanStack Query caches the list of Documents and reads it again every 2 seconds while a Document is `pending` or `processing`, and after every change.
-* **Routing.** React Router; the side navigation follows links without reloading the page.
+* **Routing.** React Router; the side navigation follows links without reloading the page and lists the recent Conversations. The chat page, with LangChain's streaming client, is a separate bundle loaded when a Conversation opens.
 * **Uploads.** A refused upload opens the dialog its `code` asks for: a Pending Upload (202) the scripts dialog, `name_conflict` the Replace / Keep both dialog, `duplicate` the duplicate dialog; any other refusal is a notification with the api's message.
-* **Tests.** Vitest with Testing Library and Cloudscape's test utilities, against an in-memory fake of the api's routes (`tests/fakeApi.ts`), 100% coverage. Playwright end-to-end tests (`e2e/`) run in Chromium against the compose stack, locally and in CI.
+* **Tests.** Vitest with Testing Library and Cloudscape's test utilities, against an in-memory fake of the api's routes (`tests/fakeApi.ts`), 100% coverage. The chat page runs LangChain's real `useStream` against an in-memory fake of the thread routes (`tests/fakeThreads.ts`). Playwright end-to-end tests (`e2e/`) run in Chromium against the compose stack, locally and in CI, with deterministic fake models (`FAKE_AI_MODELS=true`, [ADR-0032](adr/0032-fake-ai-models-for-end-to-end-tests.md)).
 
 ## Upload flow
 
@@ -177,7 +182,7 @@ Answers stream to the browser over the subset of the Agent Protocol that LangCha
 | Route (under `/api`) | Purpose |
 |---|---|
 | `POST /threads/{id}/commands` | `run.start` with a human message in `input.messages` asks a Question and answers `{"type": "success", "result": {"run_id": ...}}`. Refusals are protocol errors with a message for the user: `invalid_argument` (empty, too long or no human message, FM-53), `not_supported` (another Question of the Conversation is being answered, FM-55), `unknown_command` (any other command). |
-| `POST /threads/{id}/stream/events` | Server-sent events (`event: message`, `id:` the event id) of the thread after `since`, then live ones; filtered by `channels`, `namespaces` and `depth`. A keep-alive comment is sent every 15 seconds of silence. The stream never ends by itself. |
+| `POST /threads/{id}/stream/events` | Server-sent events (`event: message`, `id:` the event id) of the thread after `since`, then live ones; filtered by `channels`, `namespaces` and `depth`. A keep-alive comment is sent every 15 seconds of silence. The stream never ends by itself. A thread that does not exist yet streams the events of its first run: the client subscribes to a new Conversation before asking (LangChain's adapter reads a missing thread's state as empty, not as missing). |
 | `GET /threads/{id}/state`, `POST /threads/{id}/history` | The thread state: `values.messages` (LangChain message dictionaries, with the stored ids), `values.answers` (status, model name and Citations of each Answer, by message id) and `next`, which is non-empty while a Question is being answered. History holds only the current state. |
 
 A **run** answers one Question:

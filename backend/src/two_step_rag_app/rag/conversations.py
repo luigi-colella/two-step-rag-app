@@ -41,6 +41,9 @@ MAX_QUESTION_LENGTH = 2_000
 MAX_TITLE_LENGTH = 100
 """Characters of the first Question kept as the Conversation's title."""
 
+RECENT_CONVERSATIONS = 50
+"""Conversations listed at most, the most recently active first."""
+
 _QUESTION_FIRST = case((Message.kind == MessageKind.QUESTION, 0), else_=1)
 """Orders a Question before the Answer stored in the same transaction (same `created_at`)."""
 
@@ -65,6 +68,7 @@ class StoredCitation:
     title: str | None
     heading_path: str | None
     excerpt: str | None
+    document_deleted_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -78,6 +82,17 @@ class StoredMessage:
     model_name: str | None
     citations: tuple[StoredCitation, ...]
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class ConversationSummary:
+    """A Conversation as the conversation list shows it."""
+
+    id: uuid.UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    """When its latest message was stored."""
 
 
 def checked_question(question: str) -> str:
@@ -215,6 +230,25 @@ class Conversations:
             session.add_all(await self._citations(session, answer_message.id, answer))
         return AnsweredQuestion(conversation_id, question_message.id, answer_message.id, answer)
 
+    async def recent(self, limit: int = RECENT_CONVERSATIONS) -> list[ConversationSummary]:
+        """Return the Conversations with at least one stored message, most recently active first.
+
+        A Conversation whose first Question was never answered has no message and is left out.
+        """
+        updated_at = func.max(Message.created_at).label("updated_at")
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(Conversation.id, Conversation.title, Conversation.created_at, updated_at)
+                .join(Message, Message.conversation_id == Conversation.id)
+                .group_by(Conversation.id)
+                .order_by(updated_at.desc(), Conversation.id)
+                .limit(limit)
+            )
+            return [
+                ConversationSummary(id=id_, title=title, created_at=created, updated_at=updated)
+                for id_, title, created, updated in rows
+            ]
+
     async def transcript(self, conversation_id: uuid.UUID) -> list[StoredMessage] | None:
         """Return every message of the Conversation, oldest first; `None` if it does not exist.
 
@@ -246,6 +280,7 @@ class Conversations:
                     title=title,
                     heading_path=citation.heading_path,
                     excerpt=citation.excerpt,
+                    document_deleted_at=citation.document_deleted_at,
                 )
             )
         return [

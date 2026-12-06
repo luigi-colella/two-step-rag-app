@@ -93,7 +93,8 @@ class IngestHandler:
         try:
             content = await self._start(job.document_id)
             if content is None:
-                await self._not_started(job)
+                content = await self._not_started(job)
+            if content is None:
                 return
             async with asyncio.timeout(self._timeout_seconds):
                 result = await self._indexer.index(job.document_id, content)
@@ -118,12 +119,19 @@ class IngestHandler:
                 .returning(Document.content)
             )
 
-    async def _not_started(self, job: IngestJob) -> None:
+    async def _not_started(self, job: IngestJob) -> str | None:
+        """Look again for a Document that `_start` did not find in ingestion.
+
+        Return its text if the api's transaction committed in between (FM-18) and it is now
+        started; otherwise skip the job, or look again later for a Document not visible yet.
+        """
         log = {"document_id": str(job.document_id), "lookups": job.lookups}
         async with self._sessions() as session:
             status = await session.scalar(
                 select(Document.status).where(Document.id == job.document_id)
             )
+        if status in _IN_INGESTION:
+            return await self._start(job.document_id)
         if status is not None:
             logger.info("job skipped: the document is %s", status.value, extra=log)
         elif job.lookups < len(LOOKUP_DELAYS):
@@ -134,6 +142,7 @@ class IngestHandler:
             )
         else:
             logger.warning("job discarded: the document does not exist", extra=log)
+        return None
 
     async def _after_failure(self, job: IngestJob, error: Exception) -> None:
         reason = permanent_failure_reason(error)

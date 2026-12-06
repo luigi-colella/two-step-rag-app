@@ -140,6 +140,13 @@ class EmbeddingSettings(_Settings):
     google_api_key: SecretStr
 
 
+class FakeModelSettings(_Settings):
+    """Deterministic fake AI models, for end-to-end tests only (`FAKE_AI_MODELS`, ADR-0032)."""
+
+    fake_ai_models: bool = False
+    """Embed and answer with deterministic fakes instead of Gemini: answers are not real."""
+
+
 DEFAULT_CHAT_MODEL = "google_genai:gemini-3.5-flash-lite"
 
 
@@ -165,6 +172,7 @@ class ApiSettings(
     StuckDocumentSettings,
     ScheduleSettings,
     EmbeddingSettings,
+    FakeModelSettings,
     QuestionSettings,
 ):
     """The api service (`API_*`, `READINESS_*`, `FORWARDED_ALLOW_IPS`, `RATE_LIMIT_*`, ...)."""
@@ -185,6 +193,7 @@ class WorkerSettings(
     BrokerSettings,
     HeartbeatSettings,
     EmbeddingSettings,
+    FakeModelSettings,
     StuckDocumentSettings,
     ScheduleSettings,
 ):

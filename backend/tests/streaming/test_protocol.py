@@ -76,8 +76,8 @@ def test_the_thread_values_hold_the_messages_and_the_answers_by_message_id() -> 
             AnswerStatus.SUPPORTED,
             "model",
             (
-                StoredCitation(1, chunk_id, document_id, "Guide", "Guide › Hours", "Text"),  # noqa: RUF001 - the heading path separator
-                StoredCitation(2, None, None, None, None, None),
+                StoredCitation(1, chunk_id, document_id, "Guide", "Guide › Hours", "Text", None),  # noqa: RUF001 - the heading path separator
+                StoredCitation(2, None, None, None, None, None, MOMENT),
             ),
             MOMENT,
         ),
@@ -103,6 +103,7 @@ def test_the_thread_values_hold_the_messages_and_the_answers_by_message_id() -> 
                     "title": "Guide",
                     "heading_path": "Guide › Hours",  # noqa: RUF001 - the heading path separator
                     "excerpt": "Text",
+                    "document_deleted_at": None,
                 },
                 {
                     "marker": 2,
@@ -111,6 +112,7 @@ def test_the_thread_values_hold_the_messages_and_the_answers_by_message_id() -> 
                     "title": None,
                     "heading_path": None,
                     "excerpt": None,
+                    "document_deleted_at": MOMENT.isoformat(),
                 },
             ],
         }

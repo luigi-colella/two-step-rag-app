@@ -66,6 +66,7 @@ class GraphAnswer:
                     "title": cited.chunk.title,
                     "heading_path": cited.chunk.heading_path,
                     "excerpt": cited.chunk.content,
+                    "document_deleted_at": None,
                 }
                 for cited in self.citations
             ],

@@ -95,21 +95,39 @@ async def test_commands_other_than_run_start_are_refused(database: DatabaseSetti
     }
 
 
-async def test_an_unknown_thread_has_no_state_history_or_stream(
-    database: DatabaseSettings,
-) -> None:
+async def test_an_unknown_thread_has_no_state_or_history(database: DatabaseSettings) -> None:
     thread_id = uuid.uuid4()
 
     async with library_api(database) as client:
         responses = [
             await client.get(f"/api/threads/{thread_id}/state"),
             await client.post(f"/api/threads/{thread_id}/history", json={}),
-            await client.post(f"/api/threads/{thread_id}/stream/events", json={}),
         ]
 
     for response in responses:
         assert response.status_code == 404
         assert response.json()["code"] == "conversation_not_found"
+
+
+async def test_a_stream_opened_before_the_thread_exists_receives_its_first_run(
+    database: DatabaseSettings,
+) -> None:
+    await index_document(database, GUIDE)
+    thread_id = uuid.uuid4()
+    app = api_app(database, chat_model=replying(REPLY))
+
+    async with (
+        served_over_http(app) as client,
+        client.stream("POST", f"/api/threads/{thread_id}/stream/events", json={}) as response,
+    ):
+        assert response.status_code == 200
+        events = sse_events(response)
+        started = await client.post(f"/api/threads/{thread_id}/commands", json=_run_start(QUESTION))
+        received = await events_until_terminal(events)
+
+    assert started.json()["type"] == "success"
+    assert methods(received)[0] == "lifecycle:running"
+    assert methods(received)[-1] == "lifecycle:completed"
 
 
 async def test_the_state_and_history_describe_the_thread(database: DatabaseSettings) -> None:

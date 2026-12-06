@@ -1,5 +1,6 @@
 """The api's FastAPI application."""
 
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -10,7 +11,8 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from two_step_rag_app.api.documents import library_router
+from two_step_rag_app.api.conversations import conversations_router
+from two_step_rag_app.api.documents import library_router, passages_router
 from two_step_rag_app.api.errors import install_error_handlers
 from two_step_rag_app.api.health import (
     ReadinessCheck,
@@ -20,6 +22,7 @@ from two_step_rag_app.api.health import (
 )
 from two_step_rag_app.api.rate_limit import RateLimit, rate_limiter
 from two_step_rag_app.clock import Clock, utc_now
+from two_step_rag_app.fake_models import FAKE_CHAT_MODEL_NAME, FakeChatModel, fake_embeddings
 from two_step_rag_app.ingestion.embeddings import gemini_embeddings
 from two_step_rag_app.library.service import Library
 from two_step_rag_app.logs import RequestIdMiddleware
@@ -32,6 +35,8 @@ from two_step_rag_app.settings import ApiSettings
 from two_step_rag_app.streaming.routes import threads_router
 from two_step_rag_app.streaming.store import RunStore
 from two_step_rag_app.streaming.threads import Threads
+
+logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api"
 """Prefix of every route that Caddy proxies to the api."""
@@ -77,11 +82,17 @@ def create_app(
     and `/readyz` then also checks the broker and that the worker consumes every queue, unless
     `publisher` replaces it (tests). Questions are answered by `settings.chat_model`, built
     here so that a wrong model setting stops the api at start, unless `chat_model` replaces it;
-    `embeddings` replaces the Gemini embeddings. The `Conversations` service is
+    `embeddings` replaces the Gemini embeddings. With `FAKE_AI_MODELS` both are deterministic
+    fakes, whatever is passed (ADR-0032). The `Conversations` service is
     `app.state.conversations`, and the `Threads` service, which streams Answers (ADR-0017),
     `app.state.threads`.
     """
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    model_name = model_display_name(settings.chat_model)
+    if settings.fake_ai_models:
+        logger.warning("FAKE_AI_MODELS is on: questions get fake answers, for end-to-end tests")
+        chat_model, embeddings = FakeChatModel(), fake_embeddings()
+        model_name = FAKE_CHAT_MODEL_NAME
     if chat_model is None:
         chat_model = chat_model_from(settings)
     if embeddings is None:
@@ -109,9 +120,7 @@ def create_app(
     )
     conversations = Conversations(
         sessions,
-        build_rag_graph(
-            chat_model, retriever.retrieve, model_name=model_display_name(settings.chat_model)
-        ),
+        build_rag_graph(chat_model, retriever.retrieve, model_name=model_name),
         tracing=settings.langsmith_tracing,
     )
     threads = Threads(conversations, RunStore(sessions), clock=clock)
@@ -153,5 +162,7 @@ def create_app(
         ),
         prefix=API_PREFIX,
     )
+    app.include_router(passages_router(library, api_limit=api_limit), prefix=API_PREFIX)
+    app.include_router(conversations_router(conversations, api_limit=api_limit), prefix=API_PREFIX)
     app.include_router(threads_router(threads, api_limit=api_limit), prefix=API_PREFIX)
     return app
