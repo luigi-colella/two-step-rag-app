@@ -87,6 +87,17 @@ uv run --env-file ../.env alembic revision --autogenerate -m "add a table"   # c
 uv run --env-file ../.env alembic check                                      # models and migrations agree
 ```
 
+### Evaluations
+
+Answer and retrieval quality are measured on a fixed corpus and about 50 questions ([`docs/evals.md`](docs/evals.md)). A run calls Gemini a few hundred times and starts PostgreSQL in Docker; it writes a report to `docs/evals/reports/`:
+
+```bash
+cd backend
+uv run --env-file ../.env python -m two_step_rag_app.evals   --corpus ../evals/corpus/opensource-guide --questions ../evals/dataset/questions.yaml   --reports ../docs/evals/reports --commit "$(git rev-parse HEAD)" --ref "$(git branch --show-current)"
+```
+
+The reports on `main` come from the manual **Evaluations** workflow (GitHub → Actions → Evaluations → Run workflow, or `gh workflow run evals.yml -f ref=main -f note="..."`), which commits its report to `main`.
+
 ### Frontend
 
 ```bash
@@ -114,7 +125,7 @@ uv run pre-commit run --all-files --hook-stage pre-push
 
 The pre-commit hook runs ruff, file checks and gitleaks on staged changes. The pre-push hook runs the full deterministic suite — both linters and type checkers, both test suites with coverage, and gitleaks over the whole history — and blocks the push when anything fails. CI runs the same checks on every push to `main`.
 
-The pre-push hook also regenerates the API client's types and fails when they change; commit the regenerated `frontend/openapi.json` and `frontend/src/api/schema.ts`. CI additionally runs the end-to-end tests on the compose stack. The command for triggering the evaluation workflow is added in its phase.
+The pre-push hook also regenerates the API client's types and fails when they change; commit the regenerated `frontend/openapi.json` and `frontend/src/api/schema.ts`. CI additionally runs the end-to-end tests on the compose stack. Evaluations never run in the gate or in CI: they are started by hand (see Evaluations above).
 
 ## Documentation
 

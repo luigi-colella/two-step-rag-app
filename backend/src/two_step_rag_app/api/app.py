@@ -9,6 +9,8 @@ from fastapi.routing import APIRoute
 from langchain.chat_models import init_chat_model
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
+from langchain_core.rate_limiters import BaseRateLimiter
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.api.conversations import conversations_router
@@ -56,16 +58,18 @@ def model_display_name(chat_model: str) -> str:
 GEMINI_PROVIDER = "google_genai"
 
 
-def chat_model_from(settings: ApiSettings) -> BaseChatModel:
-    """Build `settings.chat_model`; raise if the provider or its package is unknown.
+def chat_model_from(
+    chat_model: str, google_api_key: SecretStr, *, throttle: BaseRateLimiter | None = None
+) -> BaseChatModel:
+    """Build `chat_model` (`<provider>:<model>`); raise if the provider or its package is unknown.
 
-    A Gemini model gets `GOOGLE_API_KEY` from the settings; other providers read their own
-    credentials from the environment.
+    A Gemini model gets `google_api_key`; other providers read their own credentials from the
+    environment. `throttle`, if given, limits the rate of the model's requests.
     """
-    provider, _separator, _model = settings.chat_model.partition(":")
+    provider, _separator, _model = chat_model.partition(":")
     if provider == GEMINI_PROVIDER:
-        return init_chat_model(settings.chat_model, api_key=settings.google_api_key)
-    return init_chat_model(settings.chat_model)
+        return init_chat_model(chat_model, api_key=google_api_key, rate_limiter=throttle)
+    return init_chat_model(chat_model, rate_limiter=throttle)
 
 
 def create_app(
@@ -94,7 +98,7 @@ def create_app(
         chat_model, embeddings = FakeChatModel(), fake_embeddings()
         model_name = FAKE_CHAT_MODEL_NAME
     if chat_model is None:
-        chat_model = chat_model_from(settings)
+        chat_model = chat_model_from(settings.chat_model, settings.google_api_key)
     if embeddings is None:
         embeddings = gemini_embeddings(settings.google_api_key)
     checks: dict[str, ReadinessCheck] = {"database": database_check(engine)}

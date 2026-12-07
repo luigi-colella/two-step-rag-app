@@ -1,0 +1,363 @@
+# Evaluation questions over the corpus in evals/corpus/ (ADR-0026, ADR-0033).
+#
+# Each entry has:
+#   id        unique and stable: reports compare runs question by question through it
+#   question  asked as the first Question of a new Conversation
+#   answer    the reference answer, written from the corpus
+#   sources   the corpus files that contain the answer; empty when the corpus does not answer
+#             the question, and the expected Answer is the Abstention ("Not found")
+#
+# Questions and reference answers were drafted by an LLM from the corpus; a person reviews each
+# one against its source, and every later change the same way (docs/evals.md).
+
+- id: legal-default-copyright
+  question: Why does an open source project need a license if its code is already public?
+  answer: >-
+    A creative work is under exclusive copyright by default, so nobody else can use, copy,
+    distribute or modify it without risk. Making a GitHub repository public is not licensing it:
+    the Terms of Service only let others view and fork it, so the author must give the
+    permissions explicitly with an open source license.
+  sources: [legal.md]
+
+- id: legal-mit-recommendation
+  question: Which license is hard to go wrong with when starting a project from a blank slate, and why?
+  answer: >-
+    The MIT License: it is short, easily understood, and allows anyone to do anything as long as
+    they keep a copy of the license, including the copyright notice. The project can still be
+    released under a different license later.
+  sources: [legal.md]
+
+- id: legal-patent-license
+  question: Which license should I pick if I want my project to appeal to large businesses?
+  answer: >-
+    Apache 2.0, because a large business may be comforted by an express patent license from all
+    contributors, which Apache 2.0 provides.
+  sources: [legal.md]
+
+- id: legal-strong-copyleft
+  question: What does including a dependency under a strong copyleft license like the GPL require of my project?
+  answer: >-
+    It requires choosing an identical or compatible license for the project. Strong copyleft
+    examples are GPLv2, GPLv3 and AGPLv3.
+  sources: [legal.md]
+
+- id: legal-cla-needed
+  question: Does my project need a Contributor License Agreement?
+  answer: >-
+    Probably not. For most projects the open source license serves as both the inbound and the
+    outbound license, and on GitHub the Terms of Service make "inbound=outbound" the explicit
+    default. A CLA adds administrative work and may be perceived as unfriendly; it is worth
+    considering only in specific cases, such as needing a patent grant, a proprietary version of
+    a copyleft project, or pre-approved license changes.
+  sources: [legal.md]
+
+- id: legal-dco-nodejs
+  question: What does the Node.js community use instead of its earlier CLA?
+  answer: >-
+    The Developer Certificate of Origin (DCO), by which developers represent that each commit
+    they make is authorized. The DCO Probot can automate its enforcement.
+  sources: [legal.md]
+
+- id: legal-sbom
+  question: What is a Software Bill of Materials?
+  answer: >-
+    A comprehensive list of a project's third-party dependencies, their versions, associated
+    licenses and other metadata. SBOMs are legally mandated in some countries and industries or
+    by contract, and help surface licensing risks.
+  sources: [legal.md, security-best-practices-for-your-project.md]
+
+- id: starting-open-source-meaning
+  question: What does it mean for a project to be open source?
+  answer: >-
+    Anybody is free to use, study, modify and distribute the project for any purpose, and these
+    permissions are enforced through an open source license.
+  sources: [starting-a-project.md]
+
+- id: starting-free-of-charge
+  question: Does open source mean free of charge?
+  answer: >-
+    Not by definition. Most open source projects are free because anyone may use, modify and share
+    them, so a paid version could be legally copied, but "free of charge" is not part of the open
+    source definition; projects can charge indirectly through dual licensing or limited features.
+  sources: [starting-a-project.md]
+
+- id: starting-required-docs
+  question: Which documentation should every open source project include at launch?
+  answer: An open source license, a README, contributing guidelines and a code of conduct.
+  sources: [starting-a-project.md]
+
+- id: starting-admin-access
+  question: For a company launching a project, how many people should have administrative access according to the pre-launch checklist?
+  answer: At least two people should have administrative access to the project.
+  sources: [starting-a-project.md]
+
+- id: starting-exercism
+  question: How many contributors does Exercism have, as an example of collaboration?
+  answer: Exercism, a programming exercise platform, has over 350 contributors.
+  sources: [starting-a-project.md]
+
+- id: conduct-contributor-covenant
+  question: Which drop-in code of conduct is used by tens of thousands of projects, and which ones?
+  answer: >-
+    The Contributor Covenant, used by over 40,000 open source projects, including Kubernetes,
+    Rails and Swift.
+  sources: [code-of-conduct.md, starting-a-project.md]
+
+- id: conduct-reporting
+  question: How should people be able to report a code of conduct violation?
+  answer: >-
+    Through a private way, such as an email address, with an explanation of who receives the
+    report (a maintainer, a group of maintainers or a working group), and with an alternative
+    contact in case the violation involves a person who receives reports.
+  sources: [code-of-conduct.md]
+
+- id: conduct-actions
+  question: What actions can a maintainer take in response to a code of conduct violation?
+  answer: >-
+    Give the person a public warning, or reach out privately, explaining how their behavior hurt
+    others. If no resolution is reached, take stronger action: suspend the person temporarily or
+    ban them permanently, which should not be done lightly.
+  sources: [code-of-conduct.md]
+
+- id: conduct-reporter-confrontation
+  question: Should the person who reported a violation have to confront the person they reported?
+  answer: >-
+    No. Handling the report is the maintainer's job; the reporter may be at risk, so the
+    maintainer handles direct communication with the person in question unless the reporter
+    explicitly asks otherwise.
+  sources: [code-of-conduct.md]
+
+- id: governance-structures
+  question: What are the three common governance structures for open source projects?
+  answer: >-
+    BDFL (Benevolent Dictator for Life), where one person has the final say; meritocracy, where
+    active contributors who demonstrate merit get a formal decision-making role, usually by
+    voting; and liberal contribution, where those doing the most current work are most
+    influential and decisions follow a consensus-seeking process.
+  sources: [leadership-and-governance.md]
+
+- id: governance-bdfl-example
+  question: Which project is a classic example of the BDFL model?
+  answer: Python.
+  sources: [leadership-and-governance.md]
+
+- id: governance-legal-entity
+  question: Do I need a legal entity to support my open source project?
+  answer: >-
+    Not unless you are handling money. To accept tax-deductible donations you would need a
+    qualifying nonprofit, so many projects use a nonprofit fiscal sponsor instead, which accepts
+    donations on their behalf, usually for a percentage of them.
+  sources: [leadership-and-governance.md]
+
+- id: governance-commit-access
+  question: Who should get commit access to a project?
+  answer: >-
+    There is no single right way. Some give commit access to everybody who contributes, to
+    encourage ownership; bigger, more complex projects may give it only to people who have
+    demonstrated their commitment. Protected branches can control who pushes where.
+  sources: [leadership-and-governance.md, building-community.md]
+
+- id: metrics-traffic
+  question: What can I see on the GitHub Traffic page of my repository?
+  answer: >-
+    Total page views, total unique visitors, referring sites and popular content; the clone graph
+    also shows clones and unique cloners per day.
+  sources: [metrics.md]
+
+- id: metrics-casual-contributors
+  question: What is a casual contributor?
+  answer: >-
+    A contributor with a low number of commits, or who contributes only occasionally; where to
+    draw the line (one commit, fewer than five, or another number) is up to the maintainer.
+  sources: [metrics.md, building-community.md]
+
+- id: community-review-48-hours
+  question: What did a Mozilla study find about how quickly contributors receive code reviews?
+  answer: >-
+    Contributors who received code reviews within 48 hours had a much higher rate of return and
+    repeat contribution.
+  sources: [building-community.md]
+
+- id: community-documentation-problem
+  question: According to GitHub's 2017 Open Source Survey, what is the biggest problem for open source users?
+  answer: Incomplete or confusing documentation.
+  sources: [building-community.md]
+
+- id: community-private-exceptions
+  question: Which issues should people be able to report privately instead of in public channels?
+  answer: Security issues and sensitive code of conduct violations.
+  sources: [building-community.md]
+
+- id: practices-saying-no
+  question: How should a maintainer respond to a contribution they don't want to accept?
+  answer: >-
+    Thank the contributor, explain why it does not fit the project's scope with suggestions if
+    possible, link to relevant documentation, and close the request, rather than ignoring it or
+    leaving it open.
+  sources: [best-practices.md]
+
+- id: practices-no-is-temporary
+  question: What is the first rule of open source according to @shykes?
+  answer: '"No is temporary, yes is forever."'
+  sources: [best-practices.md]
+
+- id: practices-vision-file
+  question: Where should a maintainer write down the vision of a project?
+  answer: >-
+    In the README or in a separate file called VISION, making artifacts such as a roadmap public
+    as well; a documented vision helps avoid scope creep.
+  sources: [best-practices.md]
+
+- id: practices-automation-tools
+  question: Which tools can automate maintenance tasks like releases and dependency updates?
+  answer: >-
+    Examples include semantic-release for releases, mention-bot for suggesting reviewers, Danger
+    for code review, no-response for closing issues awaiting information, and dependabot for
+    outdated dependencies; Dependabot and Renovate also check for known vulnerabilities.
+  sources: [best-practices.md, security-best-practices-for-your-project.md]
+
+- id: contribute-no-response
+  question: How long should I wait before following up on a contribution that got no response?
+  answer: >-
+    If there has been no response for over a week, it is fair to politely ask for a review in the
+    same thread, possibly @-mentioning the right person, but not to contact them privately.
+  sources: [how-to-contribute.md]
+
+- id: contribute-issue-or-pr
+  question: When should I open an issue rather than a pull request?
+  answer: >-
+    Open an issue to report an error you cannot solve, discuss a high-level topic or idea, or
+    propose a new feature. Open a pull request for small fixes such as typos or broken links, or
+    to start work that was already asked for or discussed in an issue.
+  sources: [how-to-contribute.md]
+
+- id: contribute-roles
+  question: What is the difference between the author and the owner of an open source project?
+  answer: >-
+    The author is the person or organization that created the project; the owner has
+    administrative ownership of the organization or repository, and is not always the original
+    author.
+  sources: [how-to-contribute.md]
+
+- id: contribute-ai-assisted
+  question: What should contributors do when they use AI tools for a pull request?
+  answer: >-
+    Review the AI-assisted contribution carefully: verify that the output is accurate, follows
+    project conventions and addresses the intended issue. Contributors remain responsible for the
+    changes they submit.
+  sources: [how-to-contribute.md]
+
+- id: paid-hours
+  question: How much time can maintaining a popular project take?
+  answer: 10 or 20 hours per week instead of a few hours per month.
+  sources: [getting-paid.md]
+
+- id: paid-funding-case
+  question: What should I be able to explain when building a case for financial support?
+  answer: >-
+    The project's impact, its traction, its value to the funder, the use of funds (milestones or
+    outcomes rather than a salary), and how the funds will be received, including any disbursal
+    requirements.
+  sources: [getting-paid.md]
+
+- id: users-website-django
+  question: What did the co-creator of Django say was the best thing they did in the early days?
+  answer: >-
+    Adrian Holovaty said that a website was "by far the best thing we did with Django in the
+    early days".
+  sources: [finding-users.md]
+
+- id: security-mfa
+  question: Why should privileged contributors enable multi-factor authentication?
+  answer: >-
+    An attacker who impersonates a privileged contributor could modify the code to do unwanted
+    things, distribute malware to users or exfiltrate private code and credentials; MFA adds a
+    layer of protection against account takeover.
+  sources: [security-best-practices-for-your-project.md]
+
+- id: security-sast
+  question: Which SAST tools are free for open source projects?
+  answer: GitHub CodeQL and Semgrep are examples of tools that are free for open source projects.
+  sources: [security-best-practices-for-your-project.md]
+
+- id: security-policy-file
+  question: In which file should a project publish its security policy?
+  answer: >-
+    In a SECURITY.md file, which details how to report security concerns, the coordinated
+    disclosure process and the team's responsibilities.
+  sources: [security-best-practices-for-your-project.md]
+
+- id: security-incident-response
+  question: What should a minimal incident response process define?
+  answer: >-
+    Who reviews and triages security reports, how severity is evaluated and mitigation decided,
+    the steps to prepare a fix and coordinate disclosure, and how affected users, contributors
+    and downstream consumers are notified.
+  sources: [security-best-practices-for-your-project.md]
+
+- id: balance-burnout-causes
+  question: What commonly causes maintainers to get out of balance and burn out?
+  answer: >-
+    Lack of positive feedback, not saying no, working alone, not enough time or resources, and
+    conflicting demands.
+  sources: [maintaining-balance-for-open-source-maintainers.md]
+
+- id: balance-workshop
+  question: How many members of the Maintainer Community took part in the workshop on maintainer balance?
+  answer: 40 members of the Maintainer Community.
+  sources: [maintaining-balance-for-open-source-maintainers.md]
+
+- id: a11y-statement
+  question: Where should a project document its accessibility commitment?
+  answer: >-
+    In an accessibility statement: a section of the README, or a dedicated ACCESSIBILITY.md file
+    linked from the README, with measurable goals such as WCAG AA and a way to report issues.
+  sources: [accessibility-best-practices-for-your-project.md]
+
+- id: a11y-keyboard
+  question: What are the keyboard support recommendations for accessible interfaces?
+  answer: >-
+    Everything interactive should be reachable and usable with the keyboard only, with a visible
+    focus indicator, and focus should not be trapped inside components unless it is managed
+    intentionally, as in modal dialogs, with a way out.
+  sources: [accessibility-best-practices-for-your-project.md]
+
+- id: unanswerable-capital
+  question: What is the capital of Australia?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-sponsors-fee
+  question: What percentage fee does GitHub Sponsors take from sponsorships?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-linux-license
+  question: Which license does the Linux kernel use?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-osi-founded
+  question: In which year was the Open Source Initiative founded?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-pypi-upload
+  question: How do I publish a Python package to PyPI?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-gitlab-pricing
+  question: How much does GitLab charge per user for its Premium plan?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-recipe
+  question: How long should I boil an egg to get a soft yolk?
+  answer: Not found in your documents.
+  sources: []
+
+- id: unanswerable-cve-score
+  question: What CVSS score makes a vulnerability critical?
+  answer: Not found in your documents.
+  sources: []

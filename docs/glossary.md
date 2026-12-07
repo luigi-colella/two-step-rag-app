@@ -59,3 +59,16 @@ A maintenance Job that the scheduler publishes once per slot of its interval. It
 
 **Reconciliation**
 The scheduled Job that repairs Documents left in ingestion: it fails those whose ingest job was dead-lettered or that used every attempt, and queues the other stuck ones again.
+
+**Evaluation Run**
+One run of the evaluations: every question of the evaluation dataset asked over the evaluation corpus, each Answer scored, and an Evaluation Report written (ADR-0026, ADR-0033).
+
+**Evaluation Report**
+The Markdown page (with a JSON file of every score) that an Evaluation Run writes to `docs/evals/reports/`.
+
+**Reference Answer**
+The answer an evaluation question expects, written from the corpus; for a question the corpus does not answer, the Abstention.
+
+**Judge**
+The LLM that scores an Answer in an Evaluation Run (correctness, groundedness, helpfulness, retrieval relevance). Never the model that wrote the Answer.
+_Avoid_: grader

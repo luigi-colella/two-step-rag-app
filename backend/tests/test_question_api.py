@@ -21,7 +21,8 @@ def test_the_model_name_shown_drops_the_provider() -> None:
 
 
 def test_a_gemini_model_gets_the_key_from_the_settings(postgres: DatabaseSettings) -> None:
-    model = chat_model_from(api_settings(postgres))
+    settings = api_settings(postgres)
+    model = chat_model_from(settings.chat_model, settings.google_api_key)
 
     assert isinstance(model, ChatGoogleGenerativeAI)
     assert model.model == "gemini-3.5-flash-lite"
