@@ -96,6 +96,8 @@ cd backend
 uv run --env-file ../.env python -m two_step_rag_app.evals   --corpus ../evals/corpus/opensource-guide --questions ../evals/dataset/questions.yaml   --reports ../docs/evals/reports --commit "$(git rev-parse HEAD)" --ref "$(git branch --show-current)"
 ```
 
+Review the questions and their evidence in the terminal with `uv run python -m two_step_rag_app.evals.review --corpus ../evals/corpus/opensource-guide --questions ../evals/dataset/questions.yaml` (keys: `a` approve, `r` reject, `n` next quote, `q` quit).
+
 The reports on `main` come from the manual **Evaluations** workflow (GitHub → Actions → Evaluations → Run workflow, or `gh workflow run evals.yml -f ref=main -f note="..."`), which commits its report to `main`.
 
 ### Frontend

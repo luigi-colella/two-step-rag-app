@@ -18,10 +18,33 @@ A test uploads each corpus file through the same checks as a user's upload, so a
 | `question` | Asked as the first Question of a new Conversation |
 | `answer` | The reference answer, written from the corpus |
 | `sources` | The corpus files that contain the answer; empty when the corpus does not answer the question |
+| `evidence` | Passages of the sources that support the reference answer, quoted as plain text (link targets, emphasis and line breaks may be left out); required for every answerable question |
+| `review` | The reviewer's verdict: `status` (`approved` or `rejected`) and an optional `note`; absent until reviewed |
 
 44 questions are answerable, spread over every article (short facts, explanations, a few answers spread over two articles); 8 are not: on-topic questions the corpus leaves open (the Linux kernel's licence, GitHub Sponsors' fee) and off-topic ones (the capital of Australia). For those, the expected Answer is the Abstention, "Not found in your documents.".
 
-The questions and reference answers were drafted by an LLM from the corpus; a person reviews them, checking each reference answer against its source, and reviews every later change the same way. Any change to the questions or the corpus makes a new dataset version (a hash of both), and reports only compare runs of the same version.
+The questions, reference answers and evidence were drafted by an LLM from the corpus; a person reviews them with the review tool below, and reviews every later change the same way. Tests check that every answerable question has evidence and that every quote is in its sources. Any change to the questions, reference answers, sources or corpus makes a new dataset version (a hash of them; evidence and reviews do not count), and reports only compare runs of the same version.
+
+### Reviewing the questions
+
+```bash
+cd backend
+uv run python -m two_step_rag_app.evals.review \n  --corpus ../evals/corpus/opensource-guide --questions ../evals/dataset/questions.yaml
+```
+
+A terminal screen ([Textual](https://textual.textualize.io)) shows one question at a time: on top the question, its reference answer, its sources and the verdict so far; below, the evidence quotes (each marked with the file it was found in, or *not found*) beside the source files rendered as a reader sees them (headings, lists, emphasis and link texts, without Markdown syntax; the front matter's title and description on top), with every quoted passage highlighted and scrolled into view. It opens at the first question without a verdict.
+
+| Key | Action |
+|---|---|
+| `a` | Approve, and go to the next question without a verdict |
+| `r` | Reject, then type a note (Enter saves, Escape skips) |
+| `e` | Edit the note of a reviewed question |
+| `n` | Scroll to the next quoted passage |
+| `j` / `→`, `k` / `←` | Next, previous question |
+| `u` | Next question without a verdict |
+| `q` | Quit |
+
+Every verdict is written to `questions.yaml` at once, in the file's canonical form, so the review can stop and resume at any time and the diff shows only the verdicts. For an unanswerable question, approve only if no corpus file answers it. Fix or remove rejected questions before the next run.
 
 ## What is measured
 

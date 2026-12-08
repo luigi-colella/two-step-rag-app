@@ -7,13 +7,18 @@ from evals_fakes import GUIDE, OFFICE_HOURS, REPOSITORY, UNANSWERABLE, dataset
 from pydantic import ValidationError
 
 from two_step_rag_app.evals.dataset import (
+    QUESTIONS_HEADER,
     CorpusFile,
     EvalDataset,
+    Review,
     check_sources,
+    dump_questions,
     load_corpus,
     load_dataset,
     load_questions,
+    save_questions,
 )
+from two_step_rag_app.evals.evidence import missing_evidence
 from two_step_rag_app.library.uploads import prepare_upload
 from two_step_rag_app.library.validation import validate_upload
 
@@ -99,6 +104,53 @@ def test_the_version_changes_with_the_corpus_or_the_questions() -> None:
 
     assert len(versions) == 3
     assert dataset().version == dataset().version
+
+
+def test_evidence_and_reviews_do_not_change_the_version() -> None:
+    reviewed = OFFICE_HOURS.model_copy(
+        update={"evidence": ("opens at nine",), "review": Review(status="approved")}
+    )
+
+    assert dataset(reviewed, UNANSWERABLE).version == dataset().version
+
+
+def test_the_questions_file_is_written_back_as_it_was_read(tmp_path: Path) -> None:
+    long_answer = "At nine every weekday, " * 5 + "and never on Sundays."
+    questions = (
+        OFFICE_HOURS.model_copy(
+            update={
+                "answer": long_answer,
+                "evidence": ("The office opens at nine every weekday.",),
+                "review": Review(status="rejected", note="Too long."),
+            }
+        ),
+        UNANSWERABLE.model_copy(update={"review": Review(status="approved")}),
+        OFFICE_HOURS.model_copy(update={"id": "pending", "answer": "  At nine.  "}),
+    )
+    path = tmp_path / "questions.yaml"
+
+    save_questions(path, questions)
+
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith(QUESTIONS_HEADER + "\n- id: office-hours\n")
+    assert "  answer: >-\n    At nine every weekday," in text
+    assert "  sources: [guide.md]\n" in text
+    assert "  sources: []\n" in text
+    assert "  review:\n    status: rejected\n    note: Too long.\n" in text
+    assert "  review:\n    status: approved\n\n" in text
+    assert load_questions(path) == questions
+    assert dump_questions(load_questions(path)) == text
+
+
+def test_the_committed_questions_file_is_in_canonical_form() -> None:
+    assert dump_questions(load_questions(QUESTIONS)) == QUESTIONS.read_text(encoding="utf-8")
+
+
+def test_every_answerable_committed_question_quotes_its_sources() -> None:
+    committed = load_dataset(CORPUS, QUESTIONS)
+    sources = {corpus_file.name: corpus_file.data.decode() for corpus_file in committed.corpus}
+
+    assert missing_evidence(committed.questions, sources) == []
 
 
 def test_the_committed_dataset_is_valid_and_balanced() -> None:

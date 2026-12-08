@@ -69,6 +69,10 @@ The Markdown page (with a JSON file of every score) that an Evaluation Run write
 **Reference Answer**
 The answer an evaluation question expects, written from the corpus; for a question the corpus does not answer, the Abstention.
 
+**Evidence**
+The passages of the evaluation corpus, quoted in the dataset, that support a Reference Answer. The reviewer checks the answer against them.
+_Avoid_: citation (an Answer's reference to a Chunk)
+
 **Judge**
 The LLM that scores an Answer in an Evaluation Run (correctness, groundedness, helpfulness, retrieval relevance). Never the model that wrote the Answer.
 _Avoid_: grader
