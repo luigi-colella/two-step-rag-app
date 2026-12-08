@@ -29,6 +29,8 @@
   - >-
     Making your GitHub project public is not the same as licensing your project.
   - you need to explicitly give these permissions with a license.
+  review:
+    status: approved
 
 - id: legal-mit-recommendation
   question: >-
@@ -44,6 +46,8 @@
     easily understood, and allows anyone to do anything so long as they keep a copy of the license,
     including your copyright notice. You'll be able to release the project under a different license
     if you ever need to.
+  review:
+    status: approved
 
 - id: legal-patent-license
   question: >-
@@ -57,6 +61,8 @@
     Do you want your project to appeal to large businesses? A large business may be comforted by an
     express patent license from all contributors. In this case, the Apache 2.0 has you (and them)
     covered.
+  review:
+    status: approved
 
 - id: legal-strong-copyleft
   question: >-
@@ -69,6 +75,8 @@
   - >-
     Including any library with a "strong" copyleft license like the GPLv2, GPLv3, or AGPLv3 requires
     you to choose an identical or compatible license for your project.
+  review:
+    status: approved
 
 - id: legal-cla-needed
   question: Does my project need a Contributor License Agreement?
@@ -89,6 +97,8 @@
     default.
   - >-
     an additional contributor agreement may be perceived as unfriendly to the project's community.
+  review:
+    status: approved
 
 - id: legal-dco-nodejs
   question: What does the Node.js community use instead of its earlier CLA?
@@ -99,6 +109,8 @@
   evidence:
   - >-
     For example, the Node.js community uses the DCO instead of their prior CLA.
+  review:
+    status: approved
 
 - id: legal-sbom
   question: What is a Software Bill of Materials?
@@ -111,6 +123,8 @@
   - >-
     A Software Bill of Materials (SBOM) is a comprehensive list of third-party dependencies, versions,
     associated licenses, and other metadata.
+  review:
+    status: approved
 
 - id: starting-open-source-meaning
   question: What does it mean for a project to be open source?
@@ -122,6 +136,8 @@
   - >-
     When a project is open source, that means anybody is free to use, study, modify, and distribute
     your project for any purpose. These permissions are enforced through an open source license.
+  review:
+    status: approved
 
 - id: starting-free-of-charge
   question: Does open source mean free of charge?
@@ -135,6 +151,8 @@
     As a result, most open source projects are free, but "free of charge" is not part of the open
     source definition. There are ways to charge for open source projects indirectly through dual licensing
     or limited features
+  review:
+    status: approved
 
 - id: starting-required-docs
   question: Which documentation should every open source project include at launch?
@@ -145,6 +163,8 @@
   - >-
     every project should include the following documentation: Open source license README Contributing
     guidelines Code of conduct
+  review:
+    status: approved
 
 - id: starting-admin-access
   question: >-
@@ -154,6 +174,8 @@
   sources: [starting-a-project.md]
   evidence:
   - At least two people have administrative access to the project
+  review:
+    status: approved
 
 - id: starting-exercism
   question: >-
@@ -163,6 +185,8 @@
   evidence:
   - >-
     Exercism, for example, is a programming exercise platform with over 350 contributors.
+  review:
+    status: approved
 
 - id: conduct-contributor-covenant
   question: >-
@@ -175,6 +199,8 @@
   - >-
     The Contributor Covenant is a drop-in code of conduct that is used by over 40,000 open source
     projects, including Kubernetes, Rails, and Swift.
+  review:
+    status: approved
 
 - id: conduct-reporting
   question: How should people be able to report a code of conduct violation?
@@ -191,6 +217,8 @@
   - >-
     Don't forget that someone might want to report a violation about a person who receives those reports.
     In this case, give them an option to report violations to someone else.
+  review:
+    status: approved
 
 - id: conduct-actions
   question: >-
@@ -208,6 +236,8 @@
     in any aspect of the project
   - Permanently ban the person from the project
   - Banning members should not be taken lightly
+  review:
+    status: approved
 
 - id: conduct-reporter-confrontation
   question: >-
@@ -222,6 +252,8 @@
   - >-
     You should handle direct communication with the person in question, unless the reporter explicitly
     requests otherwise.
+  review:
+    status: approved
 
 - id: governance-structures
   question: >-
@@ -245,6 +277,8 @@
     Under a liberal contribution model, the people who do the most work are recognized as most influential,
     but this is based on current work and not historic contributions. Major project decisions are
     made based on a consensus seeking process
+  review:
+    status: approved
 
 - id: governance-bdfl-example
   question: Which project is a classic example of the BDFL model?
@@ -252,6 +286,8 @@
   sources: [leadership-and-governance.md]
   evidence:
   - Python is a classic example.
+  review:
+    status: approved
 
 - id: governance-legal-entity
   question: Do I need a legal entity to support my open source project?
@@ -267,6 +303,8 @@
   - >-
     A fiscal sponsor accepts donations on your behalf, usually in exchange for a percentage of the
     donation.
+  review:
+    status: approved
 
 - id: governance-commit-access
   question: Who should get commit access to a project?
@@ -284,6 +322,8 @@
   - >-
     you can use protected branches to manage who can push to a particular branch
   - Give every contributor commit access.
+  review:
+    status: approved
 
 - id: metrics-traffic
   question: What can I see on the GitHub Traffic page of my repository?
@@ -299,6 +339,8 @@
   - >-
     You can use the clone graph to see how many times your project has been cloned on a given day,
     broken down by total clones and unique cloners.
+  review:
+    status: approved
 
 - id: metrics-casual-contributors
   question: What is a casual contributor?
@@ -313,6 +355,8 @@
   - >-
     The majority of open source contributors are "casual contributors": people who contribute to a
     project only occasionally.
+  review:
+    status: approved
 
 - id: community-review-48-hours
   question: >-
@@ -325,6 +369,8 @@
   - >-
     contributors who received code reviews within 48 hours had a much higher rate of return and repeat
     contribution.
+  review:
+    status: approved
 
 - id: community-documentation-problem
   question: >-
@@ -335,6 +381,8 @@
   - >-
     GitHub's 2017 Open Source Survey showed incomplete or confusing documentation is the biggest problem
     for open source users.
+  review:
+    status: approved
 
 - id: community-private-exceptions
   question: >-
@@ -345,6 +393,8 @@
   - >-
     Notable exceptions to public communication are: 1) security issues and 2) sensitive code of conduct
     violations.
+  review:
+    status: approved
 
 - id: practices-saying-no
   question: >-
@@ -360,6 +410,8 @@
     if you're able.
   - Link to relevant documentation, if you have it.
   - Close the request
+  review:
+    status: approved
 
 - id: practices-no-is-temporary
   question: What is the first rule of open source according to @shykes?
@@ -367,6 +419,8 @@
   sources: [best-practices.md]
   evidence:
   - '"No is temporary, yes is forever."'
+  review:
+    status: approved
 
 - id: practices-vision-file
   question: Where should a maintainer write down the vision of a project?
@@ -381,6 +435,8 @@
   - >-
     Having a clear, documented vision keeps you focused and helps you avoid "scope creep" from others'
     contributions.
+  review:
+    status: approved
 
 - id: practices-automation-tools
   question: >-
@@ -399,6 +455,8 @@
   - >-
     Software Composition Analysis (SCA) tools such as Dependabot and Renovate automatically check
     your dependencies for known vulnerabilities
+  review:
+    status: approved
 
 - id: contribute-no-response
   question: >-
@@ -412,6 +470,8 @@
     If you haven't gotten a response in over a week, it's fair to politely respond in that same thread,
     asking someone for a review.
   - Don't reach out to that person privately
+  review:
+    status: approved
 
 - id: contribute-issue-or-pr
   question: When should I open an issue rather than a pull request?
@@ -429,6 +489,8 @@
     You should usually open a pull request in the following situations: Submit small fixes such as
     a typo, a broken link or an obvious error. Start work on a contribution that was already asked
     for, or that you've already discussed, in an issue.
+  review:
+    status: approved
 
 - id: contribute-roles
   question: >-
@@ -441,6 +503,8 @@
   - >-
     Author: The person/s or organization that created the project Owner: The person/s who has administrative
     ownership over the organization or repository (not always the same as the original author)
+  review:
+    status: approved
 
 - id: contribute-ai-assisted
   question: What should contributors do when they use AI tools for a pull request?
@@ -454,6 +518,8 @@
     Review AI-assisted contributions carefully. If you use AI tools, verify that the output is accurate,
     follows project conventions, and addresses the intended issue. Contributors remain responsible
     for the changes they submit.
+  review:
+    status: approved
 
 - id: paid-hours
   question: How much time can maintaining a popular project take?
@@ -463,6 +529,8 @@
   - >-
     Maintaining popular projects can be a significant responsibility, taking up 10 or 20 hours per
     week instead of a few hours per month.
+  review:
+    status: approved
 
 - id: paid-funding-case
   question: >-
@@ -483,6 +551,8 @@
     or outcomes rather than paying a salary.
   - >-
     How you'll receive the funds Does the funder have any requirements around disbursal?
+  review:
+    status: approved
 
 - id: users-website-django
   question: >-
@@ -495,6 +565,8 @@
   - >-
     @adrianholovaty, co-creator of Django, said that a website was "by far the best thing we did with
     Django in the early days".
+  review:
+    status: approved
 
 - id: security-mfa
   question: Why should privileged contributors enable multi-factor authentication?
@@ -509,6 +581,8 @@
     or can distribute malware to your users' infrastructure, or can access private code repositories
     to exfiltrate intellectual property and sensitive data, including credentials to other services.
   - MFA provides an additional layer of security against account takeover.
+  review:
+    status: approved
 
 - id: security-sast
   question: Which SAST tools are free for open source projects?
@@ -519,6 +593,8 @@
   - >-
     Check the license: Some tools are free for open source projects. For example GitHub CodeQL or
     SemGrep.
+  review:
+    status: approved
 
 - id: security-policy-file
   question: In which file should a project publish its security policy?
@@ -531,6 +607,8 @@
     A security policy, defined in a SECURITY.md file, details the steps for reporting security concerns,
     creating a transparent process for coordinated disclosure, and establishing the project team's
     responsibilities for addressing reported issues.
+  review:
+    status: approved
 
 - id: security-incident-response
   question: What should a minimal incident response process define?
@@ -544,6 +622,8 @@
     At minimum, define: Who reviews and triages security reports or alerts How severity is evaluated
     and how mitigation decisions are made What steps you take to prepare a fix and coordinate disclosure
     How you notify affected users, contributors, or downstream consumers
+  review:
+    status: approved
 
 - id: balance-burnout-causes
   question: What commonly causes maintainers to get out of balance and burn out?
@@ -557,6 +637,8 @@
   - 'Working alone:'
   - 'Not enough time or resources:'
   - 'Conflicting demands:'
+  review:
+    status: approved
 
 - id: balance-workshop
   question: >-
@@ -565,6 +647,8 @@
   sources: [maintaining-balance-for-open-source-maintainers.md]
   evidence:
   - we ran a workshop with 40 members of the Maintainer Community
+  review:
+    status: approved
 
 - id: a11y-statement
   question: Where should a project document its accessibility commitment?
@@ -577,6 +661,8 @@
     You can either add an accessibility section directly in your README, or create a dedicated ACCESSIBILITY.md
     file and link to it from your README for visibility.
   - State measurable goals and guidelines (like WCAG AA where feasible).
+  review:
+    status: approved
 
 - id: a11y-keyboard
   question: What are the keyboard support recommendations for accessible interfaces?
@@ -593,43 +679,61 @@
   - >-
     Don't trap focus inside components unless you intentionally manage focus (like modal dialogs)
     and provide a way out.
+  review:
+    status: approved
 
 - id: unanswerable-capital
   question: What is the capital of Australia?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-sponsors-fee
   question: What percentage fee does GitHub Sponsors take from sponsorships?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-linux-license
   question: Which license does the Linux kernel use?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-osi-founded
   question: In which year was the Open Source Initiative founded?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-pypi-upload
   question: How do I publish a Python package to PyPI?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-gitlab-pricing
   question: How much does GitLab charge per user for its Premium plan?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-recipe
   question: How long should I boil an egg to get a soft yolk?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
 
 - id: unanswerable-cve-score
   question: What CVSS score makes a vulnerability critical?
   answer: Not found in your documents.
   sources: []
+  review:
+    status: approved
