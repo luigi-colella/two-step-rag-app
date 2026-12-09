@@ -4,7 +4,6 @@ import uuid
 from typing import Any
 
 import pytest
-import requests
 from fakes import execute, insert_document
 from langchain_google_genai.chat_models import GoogleRateLimitError
 from langsmith import Client
@@ -12,6 +11,7 @@ from rag_fakes import (
     MODEL_NAME,
     FailingChatModel,
     FakeRetriever,
+    RecordingSession,
     conversations_on,
     fake_graph,
     replying,
@@ -197,32 +197,11 @@ async def test_other_failures_of_the_model_propagate_unchanged(
             await conversations.ask("When?")
 
 
-class _RecordingSession(requests.Session):
-    """Records the requests a LangSmith client sends, and accepts each of them."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.urls: list[str] = []
-
-    def request(
-        self,
-        method: str | bytes,
-        url: str | bytes,
-        *_args: Any,  # noqa: ANN401 - requests' own signature
-        **_kwargs: Any,  # noqa: ANN401 - requests' own signature
-    ) -> requests.Response:
-        self.urls.append(f"{method!s} {url!s}")
-        response = requests.Response()
-        response.status_code = 200
-        response._content = b"{}"  # noqa: SLF001  # pyright: ignore[reportPrivateUsage] - a canned response
-        return response
-
-
 @pytest.mark.parametrize("tracing", [False, True])
 async def test_runs_are_traced_to_langsmith_only_when_tracing_is_on(
     database: DatabaseSettings, *, tracing: bool
 ) -> None:
-    session = _RecordingSession()
+    session = RecordingSession()
     client = Client(
         api_url="http://langsmith.test", api_key="test", session=session, auto_batch_tracing=False
     )

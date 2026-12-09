@@ -38,14 +38,12 @@ module-name = "two_step_rag_app"
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
-    "openevals>=0.2.6",
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "testcontainers[postgres]>=4.15.0",
-    "textual>=8.2.8",
     "types-pyyaml>=6.0.12.20261122",
 ]
 

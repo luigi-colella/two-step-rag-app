@@ -9,7 +9,6 @@ from fastapi.routing import APIRoute
 from langchain.chat_models import init_chat_model
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
-from langchain_core.rate_limiters import BaseRateLimiter
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -58,18 +57,16 @@ def model_display_name(chat_model: str) -> str:
 GEMINI_PROVIDER = "google_genai"
 
 
-def chat_model_from(
-    chat_model: str, google_api_key: SecretStr, *, throttle: BaseRateLimiter | None = None
-) -> BaseChatModel:
+def chat_model_from(chat_model: str, google_api_key: SecretStr) -> BaseChatModel:
     """Build `chat_model` (`<provider>:<model>`); raise if the provider or its package is unknown.
 
     A Gemini model gets `google_api_key`; other providers read their own credentials from the
-    environment. `throttle`, if given, limits the rate of the model's requests.
+    environment.
     """
     provider, _separator, _model = chat_model.partition(":")
     if provider == GEMINI_PROVIDER:
-        return init_chat_model(chat_model, api_key=google_api_key, rate_limiter=throttle)
-    return init_chat_model(chat_model, rate_limiter=throttle)
+        return init_chat_model(chat_model, api_key=google_api_key)
+    return init_chat_model(chat_model)
 
 
 def create_app(

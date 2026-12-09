@@ -11,6 +11,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 
+from langchain_core.runnables import RunnableConfig
 from langsmith import Client, tracing_context  # pyright: ignore[reportUnknownVariableType] - a Mapping parameter is not parameterized
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -124,6 +125,22 @@ def _turns(messages: Sequence[Message]) -> list[Turn]:
             turns.append(Turn(question, message.content))
             question = None
     return turns
+
+
+def trace_config(
+    conversation_id: uuid.UUID, question_id: uuid.UUID, answer_id: uuid.UUID
+) -> RunnableConfig:
+    """Label a graph run's traces with its Conversation, Question and Answer (ADR-0035).
+
+    LangSmith groups the traces of one Conversation by `thread_id` into a thread.
+    """
+    return {
+        "metadata": {
+            "thread_id": str(conversation_id),
+            "question_id": str(question_id),
+            "answer_id": str(answer_id),
+        }
+    }
 
 
 class Conversations:

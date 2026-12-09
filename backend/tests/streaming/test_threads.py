@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from fakes import FakeClock, execute, insert_document
+from langsmith import Client
 from rag_fakes import (
     MODEL_NAME,
     FailingChatModel,
     FakeRetriever,
     GatedChatModel,
+    RecordingSession,
     conversations_on,
     fake_graph,
     replying,
@@ -154,6 +156,36 @@ async def test_a_run_streams_the_answer_then_its_status_and_the_stored_thread(
         (answer_id, "answer", REPLY, "supported"),
     ]
     assert await _runs(database, thread_id) == [(run_id, "completed", None)]
+
+
+async def test_a_traced_run_names_its_conversation_question_and_answer(
+    database: DatabaseSettings,
+) -> None:
+    session = RecordingSession()
+    client = Client(
+        api_url="http://langsmith.test", api_key="test", session=session, auto_batch_tracing=False
+    )
+    thread_id = uuid.uuid4()
+    message_id = uuid.uuid4()
+
+    async with threads_on(
+        database, fake_graph(replying(REPLY), FakeRetriever(retrieved())), tracing_client=client
+    ) as threads:
+        await threads.start_run(thread_id, question_input(QUESTION, message_id=str(message_id)))
+        await run_events(threads, thread_id)
+    client.flush()
+
+    ((answer_id, *_),) = [
+        row for row in await _stored_messages(database, thread_id) if row[1] == "answer"
+    ]
+    labels = {
+        "thread_id": str(thread_id),
+        "question_id": str(message_id),
+        "answer_id": str(answer_id),
+    }
+    created = {body["name"]: body["extra"]["metadata"] for body in session.bodies if "name" in body}
+    assert {"two-step-rag", "retrieve", "generate"} <= created.keys()
+    assert all(metadata.items() >= labels.items() for metadata in created.values())
 
 
 async def test_an_answer_that_no_model_wrote_is_streamed_as_a_message(

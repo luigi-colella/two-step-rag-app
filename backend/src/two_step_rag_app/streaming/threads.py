@@ -27,7 +27,7 @@ from sqlalchemy.exc import DBAPIError
 
 from two_step_rag_app.clock import Clock, utc_now
 from two_step_rag_app.db.models import RunStatus
-from two_step_rag_app.rag.conversations import Conversations, checked_question
+from two_step_rag_app.rag.conversations import Conversations, checked_question, trace_config
 from two_step_rag_app.rag.errors import (
     AiQuotaExhaustedError,
     QuestionError,
@@ -202,6 +202,7 @@ class Threads:
             with self._conversations.tracing():
                 stream = await self._conversations.graph.astream_events(
                     {"question": run.question, "history": history},
+                    trace_config(run.conversation_id, run.question_id, run.answer_id),
                     version="v3",
                     transformers=[CustomTransformer],
                 )

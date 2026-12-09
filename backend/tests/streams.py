@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 import uvicorn
 from fastapi import FastAPI
+from langsmith import Client
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from two_step_rag_app.rag.conversations import Conversations
@@ -31,12 +32,19 @@ async def threads_on(
     graph: RagGraph,
     *,
     store: Callable[[async_sessionmaker[Any]], RunStore] = RunStore,
+    tracing_client: Client | None = None,
     **options: Any,  # noqa: ANN401 - any option of the service
 ) -> AsyncGenerator[Threads]:
-    """Yield the Threads service on the database, answering with `graph`; stop it at the end."""
+    """Yield the Threads service on the database, answering with `graph`; stop it at the end.
+
+    With `tracing_client`, the graph's runs are traced to LangSmith through that client.
+    """
     engine = create_async_engine(database.database_url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
-    threads = Threads(Conversations(sessions, graph), store(sessions), **options)
+    conversations = Conversations(
+        sessions, graph, tracing=tracing_client is not None, tracing_client=tracing_client
+    )
+    threads = Threads(conversations, store(sessions), **options)
     try:
         yield threads
     finally:

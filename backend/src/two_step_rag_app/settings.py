@@ -12,7 +12,7 @@ from typing import Annotated, Self
 from urllib.parse import quote
 
 from limits import parse
-from pydantic import AfterValidator, Field, SecretStr, model_validator
+from pydantic import AfterValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -209,26 +209,3 @@ class WorkerSettings(
 
 class SchedulerSettings(BrokerSettings, HeartbeatSettings, ScheduleSettings):
     """The scheduler service: no database access."""
-
-
-DEFAULT_JUDGE_MODEL = "google_genai:gemini-3.5-flash"
-
-
-class EvalSettings(EmbeddingSettings, QuestionSettings):
-    """Evaluation runs (`EVAL_*`, ADR-0026, ADR-0033): the pipeline as the api runs it, a judge."""
-
-    eval_judge_model: str = Field(default=DEFAULT_JUDGE_MODEL, min_length=1)
-    """`<provider>:<model>` of the LLM judges; it must differ from `CHAT_MODEL`."""
-    eval_requests_per_minute: float = Field(default=10.0, gt=0)
-    """Requests per minute sent to each chat model, the pipeline's and the judge's."""
-    eval_embeddings_per_minute: float = Field(default=80.0, gt=0)
-    """Texts per minute sent to the embedding model, which counts each text as a request."""
-    langsmith_api_key: SecretStr | None = None
-    """With a key, each run is recorded as a LangSmith experiment; without one, it stays local."""
-
-    @model_validator(mode="after")
-    def _judge_differs(self) -> Self:
-        if self.eval_judge_model == self.chat_model:
-            message = "EVAL_JUDGE_MODEL must differ from CHAT_MODEL: a model judges itself kindly"
-            raise ValueError(message)
-        return self

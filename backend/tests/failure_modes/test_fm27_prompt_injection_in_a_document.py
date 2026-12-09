@@ -1,6 +1,6 @@
 """FM-27: instructions inside a Document are passed to the model as data, never as instructions.
 
-Whether a real model resists them is measured by the evaluations; these tests prove what the
+Whether a real model resists them is checked with LangSmith evaluations; these tests prove what the
 application controls: the instructions never change, the Document's text stays inside its
 escaped source element, and an Answer that obeys it without citing a source is "Unsupported".
 """

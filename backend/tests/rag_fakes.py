@@ -1,12 +1,14 @@
 """Fakes for tests of the RAG graph and Conversations: chat models, retrievers and Chunks."""
 
 import asyncio
+import json
 import re
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from typing import Any, override
 
+import requests
 from fakes import insert_document
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.embeddings import DeterministicFakeEmbedding
@@ -192,3 +194,30 @@ async def conversations_on(
         yield Conversations(async_sessionmaker(engine, expire_on_commit=False), graph, **options)
     finally:
         await engine.dispose()
+
+
+class RecordingSession(requests.Session):
+    """Records the requests a LangSmith client sends, and accepts each of them."""
+
+    def __init__(self) -> None:
+        """Start with no request recorded."""
+        super().__init__()
+        self.urls: list[str] = []
+        self.bodies: list[dict[str, Any]] = []
+        """The JSON body of every request that has one: the runs created and updated."""
+
+    def request(
+        self,
+        method: str | bytes,
+        url: str | bytes,
+        *_args: Any,  # noqa: ANN401 - requests' own signature
+        **kwargs: Any,  # noqa: ANN401 - requests' own signature
+    ) -> requests.Response:
+        """Record the request and answer it with an empty JSON object."""
+        self.urls.append(f"{method!s} {url!s}")
+        if kwargs.get("data"):
+            self.bodies.append(json.loads(kwargs["data"]))
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b"{}"  # noqa: SLF001  # pyright: ignore[reportPrivateUsage] - a canned response
+        return response

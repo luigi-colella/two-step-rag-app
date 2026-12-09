@@ -200,4 +200,4 @@ Runs live in the api process, which therefore runs as a single process (like the
 
 ## Evaluations
 
-Evaluations are not a service: `python -m two_step_rag_app.evals` runs by hand or in the manual `evals.yml` workflow ([ADR-0026](adr/0026-evaluations-reported-on-main.md), [ADR-0033](adr/0033-evaluation-corpus-judge-and-runner.md)). It starts a throwaway PostgreSQL with pgvector, uploads the corpus of `evals/corpus/` through the `Library` and indexes it with the worker's `Indexer` (no broker), then asks each question of `evals/dataset/` through the RAG graph with `langsmith.aevaluate`, scores the Answers with deterministic evaluators and openevals judges, and writes a report to `docs/evals/reports/`. Details: [`docs/evals.md`](evals.md).
+Evaluations are not a service and the repository holds no evaluation suite ([ADR-0035](adr/0035-evaluations-in-langsmith-on-traced-runs.md)). With tracing on, every graph run carries the metadata `thread_id` (the Conversation's id), `question_id` and `answer_id`, and answer quality is evaluated in LangSmith on those traces. Details: [`docs/evals.md`](evals.md).
