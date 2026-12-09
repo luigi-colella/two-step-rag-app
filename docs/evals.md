@@ -23,9 +23,9 @@ Each Question is one trace named `two-step-rag`, with one run per step of the gr
 |---|---|---|
 | `two-step-rag` | `question`, `history` (earlier turns) | `answer`: its text, Answer Status, Citations with the cited Chunks, model name |
 | `rewrite` (follow-ups only) | `question`, `history` | `query`, the standalone Question the next steps use |
-| `retrieve` | `question`, `history`, `query` | `chunks`: every Chunk that passed the retrieval cutoff ([ADR-0030](adr/0030-retrieval-cutoff-on-similarity-or-keyword-match.md)) |
-| `generate` | `question`, `history`, `query`, `chunks` | `answer` |
-| `abstain` (no Chunk passed the cutoff) | `question`, `history`, `query` | the "Not found" `answer` |
+| `retrieve` | `question`, `history`, `query` (follow-ups only) | `chunks`: every Chunk that passed the retrieval cutoff ([ADR-0030](adr/0030-retrieval-cutoff-on-similarity-or-keyword-match.md)) |
+| `generate` | `question`, `history`, `query` (follow-ups only), `chunks` | `answer` |
+| `abstain` (no Chunk passed the cutoff) | `question`, `history`, `query` (follow-ups only) | the "Not found" `answer` |
 
 The model answers `query` when there is one (a follow-up), `question` otherwise.
 
