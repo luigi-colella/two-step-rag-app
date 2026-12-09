@@ -27,6 +27,16 @@ class ConversationNotFoundError(QuestionError):
         super().__init__("This conversation does not exist. It may have been deleted.")
 
 
+class ConversationDeletedError(QuestionError):
+    """The Conversation was deleted: only its id is kept (ADR-0036)."""
+
+    code = "conversation_deleted"
+
+    def __init__(self) -> None:
+        """Explain that the Conversation was deleted."""
+        super().__init__("This conversation was deleted.")
+
+
 class InvalidQuestionError(QuestionError):
     """The Question is empty, too long, or not sent as a question."""
 

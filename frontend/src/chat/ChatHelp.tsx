@@ -1,6 +1,6 @@
 import HelpPanel from '@cloudscape-design/components/help-panel'
 
-/** How Questions are answered and how far to trust an Answer (ADR-0008, ADR-0011). */
+/** How Questions are answered, how far to trust an Answer, and deletion (ADR-0008, ADR-0011, ADR-0036). */
 export function ChatHelp() {
   return (
     <HelpPanel header={<h2>Chat</h2>}>
@@ -27,6 +27,11 @@ export function ChatHelp() {
       <p>
         When a cited document is deleted, its citations show &quot;Deleted document&quot; and the answer offers to ask
         the question again with the current documents.
+      </p>
+      <h3>Deleting a conversation</h3>
+      <p>
+        Delete removes the conversation&apos;s questions and answers; this cannot be undone. An answer being written is
+        stopped. Links to a deleted conversation show that it was deleted.
       </p>
     </HelpPanel>
   )

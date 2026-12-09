@@ -1,11 +1,12 @@
 """Runs and their replay buffers, kept in PostgreSQL (ADR-0017).
 
 A Conversation keeps only its latest run and that run's events: starting a run deletes the
-earlier ones, and its events continue the Conversation's sequence numbers.
+earlier ones, and its events continue the Conversation's sequence numbers. Deleting a
+Conversation removes its runs with its messages and keeps its row as a tombstone (ADR-0036).
 """
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -15,7 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from two_step_rag_app.db.models import Conversation, Message, RunStatus, StreamEvent, StreamRun
 from two_step_rag_app.rag.conversations import conversation_title
-from two_step_rag_app.rag.errors import QuestionInProgressError
+from two_step_rag_app.rag.errors import (
+    ConversationDeletedError,
+    ConversationNotFoundError,
+    QuestionInProgressError,
+)
 from two_step_rag_app.streaming.protocol import ProtocolEvent
 
 
@@ -83,8 +88,8 @@ class RunStore:
         """Store a running run with its first events; return it and its next sequence number.
 
         One transaction. The Conversation is created if it does not exist, titled after the
-        Question. Raise `QuestionInProgressError` if another run of the Conversation is running
-        and `is_live`.
+        Question. Raise `ConversationDeletedError` if it was deleted, and
+        `QuestionInProgressError` if another run of the Conversation is running and `is_live`.
         """
         async with self._sessions.begin() as session:
             await session.execute(
@@ -92,11 +97,13 @@ class RunStore:
                 .values(id=new.conversation_id, title=conversation_title(new.question))
                 .on_conflict_do_nothing()
             )
-            await session.execute(
-                select(Conversation.id)
+            deleted_at = await session.scalar(
+                select(Conversation.deleted_at)
                 .where(Conversation.id == new.conversation_id)
                 .with_for_update()
             )
+            if deleted_at is not None:
+                raise ConversationDeletedError
             running = await session.scalar(
                 select(StreamRun.id).where(
                     StreamRun.conversation_id == new.conversation_id,
@@ -130,6 +137,35 @@ class RunStore:
             events = first_events(run, first_seq)
             await session.execute(insert(StreamEvent), _event_rows(run.id, events))
         return run, first_seq + len(events)
+
+    async def delete(
+        self,
+        conversation_id: uuid.UUID,
+        *,
+        deleted_at: datetime,
+        stop_runs: Callable[[], Awaitable[None]],
+    ) -> None:
+        """Delete the Conversation's messages, Citations, runs and events; keep a tombstone.
+
+        One transaction. The Conversation is locked first, so no run starts and no Answer is
+        stored meanwhile; then `stop_runs` is awaited, for the runs still answering to end.
+        Raise `ConversationNotFoundError` or `ConversationDeletedError`.
+        """
+        async with self._sessions.begin() as session:
+            conversation = await session.scalar(
+                select(Conversation).where(Conversation.id == conversation_id).with_for_update()
+            )
+            if conversation is None:
+                raise ConversationNotFoundError
+            if conversation.deleted_at is not None:
+                raise ConversationDeletedError
+            await stop_runs()
+            await session.execute(
+                delete(StreamRun).where(StreamRun.conversation_id == conversation_id)
+            )
+            await session.execute(delete(Message).where(Message.conversation_id == conversation_id))
+            conversation.title = ""
+            conversation.deleted_at = deleted_at
 
     @staticmethod
     async def _free_message_id(session: AsyncSession, wanted: uuid.UUID | None) -> uuid.UUID:

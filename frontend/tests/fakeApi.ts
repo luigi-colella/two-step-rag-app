@@ -130,6 +130,13 @@ export class FakeApi {
     switch (key) {
       case 'GET conversations':
         return json(this.conversations)
+      case 'GET conversations/:id':
+        return this.threads.summary(id ?? '', this.conversations.find((summary) => summary.id === id)?.title)
+      case 'DELETE conversations/:id': {
+        const response = this.threads.delete(id ?? '')
+        this.conversations = this.conversations.filter((summary) => summary.id !== id)
+        return response
+      }
       case 'GET documents/:id/passages':
         return this.passage(id ?? '', actionId ?? '')
       case 'GET documents':

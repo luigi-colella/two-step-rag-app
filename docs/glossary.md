@@ -29,7 +29,7 @@ A passage of a Document produced by heading-aware splitting, carrying its headin
 _Avoid_: segment, node, split
 
 **Conversation**
-A sequence of Questions and Answers. Follow-up Questions are interpreted in its context.
+A sequence of Questions and Answers. Follow-up Questions are interpreted in its context. Deleting it removes its Questions, Answers and Citations; only its id stays, marked as deleted, so that old links say "Conversation deleted" (ADR-0036).
 _Avoid_: thread (that is the streaming transport's term), chat session
 
 **Question**

@@ -14,21 +14,26 @@ import Spinner from '@cloudscape-design/components/spinner'
 import type { BaseMessage } from '@langchain/core/messages'
 import { HttpAgentServerAdapter, useExtension, useStream } from '@langchain/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { errorMessage } from '../format.ts'
 import { Shell } from '../layout/Shell.tsx'
+import { useNotify } from '../notifications/context.ts'
 import { NotFoundPage } from '../pages/NotFoundPage.tsx'
 import {
   ANSWER_EVENT,
   CONVERSATIONS_KEY,
+  deleteConversation,
+  isDeletedConversation,
   isUuid,
-  useConversations,
+  useConversation,
   type AnswerInfo,
   type ThreadValues,
 } from './api.ts'
 import { AnswerSignals } from './AnswerSignals.tsx'
 import { AnswerText } from './AnswerText.tsx'
 import { ChatHelp } from './ChatHelp.tsx'
+import { DeleteConversationDialog } from './DeleteConversationDialog.tsx'
 import { streamErrorMessage } from './streamErrors.ts'
 
 /** Characters a Question may have (FM-53). */
@@ -198,11 +203,40 @@ function QuestionInput({ busy, onAsk }: QuestionInputProps) {
   )
 }
 
+/** An old link, or a tab left open, to a Conversation deleted since (ADR-0036). */
+function DeletedConversation() {
+  const navigate = useNavigate()
+  return (
+    <Shell>
+      <ContentLayout header={<Header variant="h1">Conversation deleted</Header>}>
+        <Container>
+          <Box textAlign="center" color="text-body-secondary" padding={{ vertical: 'xxl' }}>
+            <SpaceBetween size="m">
+              <Box variant="p" color="inherit">
+                This conversation was deleted. Its questions and answers no longer exist.
+              </Box>
+              <Button
+                onClick={() => {
+                  void navigate('/chat')
+                }}
+              >
+                New conversation
+              </Button>
+            </SpaceBetween>
+          </Box>
+        </Container>
+      </ContentLayout>
+    </Shell>
+  )
+}
+
 function Conversation({ conversationId }: { conversationId: string }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const conversations = useConversations()
+  const notify = useNotify()
+  const conversation = useConversation(conversationId)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [deleting, setDeleting] = useState<'confirm' | 'busy' | null>(null)
   const transport = useMemo(
     () =>
       new HttpAgentServerAdapter({
@@ -216,6 +250,10 @@ function Conversation({ conversationId }: { conversationId: string }) {
   const stream = useStream<ThreadValues>({
     transport,
     threadId: conversationId,
+    // The first Question creates the Conversation: from then on it can be deleted.
+    onCreated: () => {
+      void queryClient.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, conversationId], exact: true })
+    },
     onCompleted: () => {
       void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY })
     },
@@ -224,10 +262,41 @@ function Conversation({ conversationId }: { conversationId: string }) {
   const live = useExtension<AnswerInfo>(stream, ANSWER_EVENT)
   const stored = stream.values.answers ?? {}
   const answers = live === undefined ? stored : { [live.message_id]: live, ...stored }
-  const title = conversations.data?.find((conversation) => conversation.id === conversationId)?.title
+  const title = conversation.data?.title ?? NEW_CONVERSATION_TITLE
+
+  // A refused or failed Question may come from a Conversation deleted in another tab: look again.
+  // A tab that was in the background looks again when it is shown (React Query's default).
+  useEffect(() => {
+    if (stream.error != null) {
+      void queryClient.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, conversationId] })
+    }
+  }, [stream.error, queryClient, conversationId])
 
   const ask = (question: string) => {
     void stream.submit({ messages: [{ type: 'human', content: question }] })
+  }
+
+  /** Delete the Conversation, then start a new one; one deleted elsewhere is gone as well. */
+  const remove = async () => {
+    setDeleting('busy')
+    try {
+      await deleteConversation(conversationId)
+      notify({ type: 'success', header: `${title} deleted` })
+    } catch (error) {
+      if (!isDeletedConversation(error)) {
+        setDeleting(null)
+        notify({ type: 'error', header: 'The conversation was not deleted', content: errorMessage(error) })
+        return
+      }
+      notify({ type: 'info', header: 'This conversation was already deleted' })
+    }
+    queryClient.removeQueries({ queryKey: [...CONVERSATIONS_KEY, conversationId], exact: true })
+    void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY, exact: true })
+    void navigate('/chat')
+  }
+
+  if (isDeletedConversation(conversation.error)) {
+    return <DeletedConversation />
   }
 
   let body: ReactNode
@@ -261,16 +330,26 @@ function Conversation({ conversationId }: { conversationId: string }) {
             }
             description="Questions search every indexed document. Each answer cites its sources."
             actions={
-              <Button
-                onClick={() => {
-                  void navigate('/chat')
-                }}
-              >
-                New conversation
-              </Button>
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  disabled={!conversation.isSuccess}
+                  onClick={() => {
+                    setDeleting('confirm')
+                  }}
+                >
+                  Delete
+                </Button>
+                <Button
+                  onClick={() => {
+                    void navigate('/chat')
+                  }}
+                >
+                  New conversation
+                </Button>
+              </SpaceBetween>
             }
           >
-            {title ?? NEW_CONVERSATION_TITLE}
+            {title}
           </Header>
         }
       >
@@ -284,6 +363,19 @@ function Conversation({ conversationId }: { conversationId: string }) {
             )}
           </SpaceBetween>
         </Container>
+        {deleting !== null && (
+          <DeleteConversationDialog
+            title={title}
+            answering={stream.isLoading}
+            busy={deleting === 'busy'}
+            onDelete={() => {
+              void remove()
+            }}
+            onCancel={() => {
+              setDeleting(null)
+            }}
+          />
+        )}
       </ContentLayout>
     </Shell>
   )

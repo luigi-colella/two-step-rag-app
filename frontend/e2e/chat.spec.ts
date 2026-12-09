@@ -6,6 +6,8 @@ import { deleteDocumentsNamed, uniquePrefix } from './library.ts'
 const FAKE_ANSWER = 'This answer was written by the fake chat model of the end-to-end tests [1].'
 
 let prefix = ''
+/** The Conversations a test started, deleted after it. */
+let conversations: string[] = []
 
 /** A word that no other Document contains, so that only this test's Document matches. */
 function uniqueWord(): string {
@@ -32,16 +34,26 @@ function lastAnswer(page: Page) {
   return page.getByRole('group', { name: 'Answer' }).last()
 }
 
+/** Ask in the open Conversation, which the test then deletes when it ends. */
 async function ask(page: Page, question: string): Promise<void> {
   await page.getByRole('textbox', { name: 'Question' }).fill(question)
   await page.getByRole('button', { name: 'Send question' }).click()
+  const conversationId = new URL(page.url()).pathname.split('/').at(-1) ?? ''
+  if (!conversations.includes(conversationId)) {
+    conversations.push(conversationId)
+  }
 }
 
 test.beforeEach(() => {
   prefix = uniquePrefix()
+  conversations = []
 })
 
 test.afterEach(async ({ request }) => {
+  for (const conversationId of conversations) {
+    // A test may have deleted it already (404).
+    expect([204, 404]).toContain((await request.delete(`/api/conversations/${conversationId}`)).status())
+  }
   await deleteDocumentsNamed(request, prefix)
 })
 
@@ -102,4 +114,27 @@ test('an answer citing a deleted document says so and can be asked again (FM-29)
 
   await expect(page.getByRole('group', { name: 'Your question' }).filter({ hasText: question })).toHaveCount(2)
   await expect(lastAnswer(page).getByText('Not found in your documents.')).toBeVisible()
+})
+
+test('a conversation is deleted, and its old link says so (ADR-0036)', async ({ page }) => {
+  await page.goto('/chat')
+  const question = `What is the capital of ${uniqueWord()}?`
+  await ask(page, question)
+  await expect(lastAnswer(page).getByText('Not found', { exact: true })).toBeVisible()
+  const deletedUrl = page.url()
+  const navigation = page.getByRole('navigation')
+  await expect(navigation.getByRole('link', { name: question })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Delete conversation?')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+
+  await expect(page.getByText(`${question} deleted`)).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'New conversation' })).toBeVisible()
+  expect(page.url()).not.toBe(deletedUrl)
+  await expect(navigation.getByRole('link', { name: question })).toHaveCount(0)
+
+  await page.goto(deletedUrl)
+  await expect(page.getByRole('heading', { level: 1, name: 'Conversation deleted' })).toBeVisible()
 })

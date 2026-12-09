@@ -25,7 +25,11 @@ from two_step_rag_app.rag.conversations import (
     MAX_TITLE_LENGTH,
     conversation_title,
 )
-from two_step_rag_app.rag.errors import AiQuotaExhaustedError, ConversationNotFoundError
+from two_step_rag_app.rag.errors import (
+    AiQuotaExhaustedError,
+    ConversationDeletedError,
+    ConversationNotFoundError,
+)
 from two_step_rag_app.rag.graph import CitedChunk, GraphAnswer
 from two_step_rag_app.rag.prompts import Turn
 from two_step_rag_app.settings import DatabaseSettings
@@ -151,6 +155,33 @@ async def test_an_unknown_conversation_is_refused(database: DatabaseSettings) ->
             await conversations.ask("When?", uuid.uuid4())
         with pytest.raises(ConversationNotFoundError):
             await conversations.save("When?", answer, uuid.uuid4())
+
+    assert await execute(database, "SELECT count(*) FROM messages") == [(0,)]
+
+
+async def test_a_deleted_conversation_is_neither_read_nor_answered(
+    database: DatabaseSettings,
+) -> None:
+    deleted_id, unknown_id = uuid.uuid4(), uuid.uuid4()
+    await execute(
+        database,
+        "INSERT INTO conversations (id, title, deleted_at) VALUES (:id, '', now())",
+        id=deleted_id,
+    )
+    graph = fake_graph(replying(), FakeRetriever())
+    answer = GraphAnswer(NOT_FOUND_MESSAGE, AnswerStatus.NOT_FOUND, (), None)
+
+    async with conversations_on(database, graph) as conversations:
+        with pytest.raises(ConversationDeletedError):
+            await conversations.history(deleted_id)
+        with pytest.raises(ConversationDeletedError):
+            await conversations.save("When?", answer, deleted_id)
+        with pytest.raises(ConversationDeletedError):
+            await conversations.transcript(deleted_id)
+        with pytest.raises(ConversationDeletedError):
+            await conversations.summary(deleted_id)
+        assert await conversations.is_deleted(deleted_id)
+        assert not await conversations.is_deleted(unknown_id)
 
     assert await execute(database, "SELECT count(*) FROM messages") == [(0,)]
 

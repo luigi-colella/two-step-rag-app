@@ -4,7 +4,7 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import pytest
 from fakes import FakeClock, execute, insert_document
@@ -20,6 +20,7 @@ from rag_fakes import (
     replying,
     retrieved,
 )
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from streams import (
     WAIT_SECONDS,
     events_until_terminal,
@@ -30,13 +31,19 @@ from streams import (
     threads_on,
 )
 
+from two_step_rag_app.db.models import RunStatus
 from two_step_rag_app.rag.citations import NOT_FOUND_MESSAGE
 from two_step_rag_app.rag.conversations import MAX_QUESTION_LENGTH
-from two_step_rag_app.rag.errors import InvalidQuestionError, QuestionInProgressError
+from two_step_rag_app.rag.errors import (
+    ConversationDeletedError,
+    InvalidQuestionError,
+    QuestionInProgressError,
+)
 from two_step_rag_app.settings import DatabaseSettings
 from two_step_rag_app.streaming.protocol import ANSWER_CHANNEL, ProtocolEvent, Subscription
-from two_step_rag_app.streaming.store import RunStore
+from two_step_rag_app.streaming.store import NewRun, RunStore
 from two_step_rag_app.streaming.threads import (
+    DELETED_MESSAGE,
     FAILED_MESSAGE,
     failure_message,
 )
@@ -457,3 +464,91 @@ async def test_every_subscription_of_a_thread_receives_its_events(
 
     assert from_first == from_second
     assert methods(from_first)[-1] == "lifecycle:completed"
+
+
+class _RecordingStore(RunStore):
+    """Records how each run ends."""
+
+    endings: ClassVar[list[tuple[RunStatus, str | None]]] = []
+
+    async def finish(self, run_id: uuid.UUID, **ending: Any) -> None:  # noqa: ANN401 - any argument
+        self.endings.append((ending["status"], ending["error"]))
+        await super().finish(run_id, **ending)
+
+
+async def test_deleting_a_thread_stops_its_run_and_only_its_own(
+    database: DatabaseSettings,
+) -> None:
+    deleted_id, other_id = uuid.uuid4(), uuid.uuid4()
+    model = GatedChatModel(reply=REPLY)
+    _RecordingStore.endings.clear()
+
+    async with threads_on(
+        database, fake_graph(model, FakeRetriever(retrieved())), store=_RecordingStore
+    ) as threads:
+        await threads.start_run(deleted_id, question_input(QUESTION))
+        await threads.start_run(other_id, question_input(QUESTION))
+        await _wait(model.started)
+        subscription = threads.subscribe(deleted_id, Subscription())
+        await anext(subscription)
+        await threads.delete(deleted_id)
+        async with asyncio.timeout(WAIT_SECONDS):
+            rest = [event async for event in subscription]
+        assert _RecordingStore.endings == [(RunStatus.FAILED, DELETED_MESSAGE)]
+        model.gate.set()
+        other = await run_events(threads, other_id)
+
+    assert "lifecycle:completed" not in methods(rest)
+    assert methods(other)[-1] == "lifecycle:completed"
+
+
+async def test_a_deleted_thread_streams_nothing_and_is_not_answered(
+    database: DatabaseSettings,
+) -> None:
+    thread_id = uuid.uuid4()
+
+    async with threads_on(database, fake_graph(replying(REPLY), FakeRetriever())) as threads:
+        await threads.start_run(thread_id, question_input(QUESTION))
+        await run_events(threads, thread_id)
+        await threads.delete(thread_id)
+        streamed = [event async for event in threads.subscribe(thread_id, Subscription())]
+        with pytest.raises(ConversationDeletedError):
+            await threads.start_run(thread_id, question_input(QUESTION))
+        with pytest.raises(ConversationDeletedError):
+            await threads.state(thread_id)
+
+    assert streamed == []
+
+
+async def test_a_run_cannot_start_once_its_conversation_is_deleted(
+    database: DatabaseSettings,
+) -> None:
+    """The store refuses too, for a run that passed the first check just before the deletion."""
+    thread_id = uuid.uuid4()
+    await execute(
+        database,
+        "INSERT INTO conversations (id, title, deleted_at) VALUES (:id, '', now())",
+        id=thread_id,
+    )
+    engine = create_async_engine(database.database_url)
+    sessions: async_sessionmaker[AsyncSession] = async_sessionmaker(engine)
+    new = NewRun(
+        id=uuid.uuid4(),
+        conversation_id=thread_id,
+        question=QUESTION,
+        question_id=None,
+        answer_id=uuid.uuid4(),
+        started_at=FakeClock()(),
+    )
+
+    try:
+        with pytest.raises(ConversationDeletedError):
+            await RunStore(sessions).start(new, is_live=lambda _: False, first_events=_no_events)
+    finally:
+        await engine.dispose()
+
+    assert await execute(database, "SELECT count(*) FROM stream_runs") == [(0,)]
+
+
+def _no_events(*_args: object) -> list[ProtocolEvent]:
+    return []

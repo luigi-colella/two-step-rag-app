@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, send, type ConversationSummary } from '../api/client.ts'
+import { api, ApiError, send, type ConversationSummary } from '../api/client.ts'
 
 export const CONVERSATIONS_KEY = ['conversations'] as const
 
@@ -40,6 +40,36 @@ export async function listConversations(): Promise<ConversationSummary[]> {
 /** The most recently active Conversations. */
 export function useConversations() {
   return useQuery({ queryKey: CONVERSATIONS_KEY, queryFn: listConversations })
+}
+
+export async function getConversation(conversationId: string): Promise<ConversationSummary> {
+  const path = { conversation_id: conversationId }
+  return (await send(api.GET('/api/conversations/{conversation_id}', { params: { path } }))).data
+}
+
+/** Delete a Conversation; a Question being answered is stopped (ADR-0036). */
+export async function deleteConversation(conversationId: string): Promise<void> {
+  const path = { conversation_id: conversationId }
+  await send(api.DELETE('/api/conversations/{conversation_id}', { params: { path } }))
+}
+
+/** Whether the api refused because the Conversation was deleted (ADR-0036). */
+export function isDeletedConversation(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'conversation_deleted'
+}
+
+/** Retry a failed read up to three times, unless the api answered that it is not found or deleted. */
+export function retryUnlessMissing(failures: number, error: unknown): boolean {
+  return !(error instanceof ApiError && error.status === 404) && failures < 3
+}
+
+/** A Conversation's title and dates: not found until its first Question, refused once deleted. */
+export function useConversation(conversationId: string) {
+  return useQuery({
+    queryKey: [...CONVERSATIONS_KEY, conversationId],
+    queryFn: () => getConversation(conversationId),
+    retry: retryUnlessMissing,
+  })
 }
 
 /** A random (version 4) UUID; `crypto.randomUUID` exists only on secure origins. */

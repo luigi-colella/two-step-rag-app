@@ -1,12 +1,19 @@
-"""The conversation list: Conversations with a stored message, most recently active first."""
+"""Conversation routes: the list, one Conversation's summary, and deletion (ADR-0036)."""
 
 import uuid
 from datetime import UTC, datetime
 
-from fakes import execute, library_api
-from rag_fakes import FakeRetriever, conversations_on, fake_graph, replying
+from deletion import DELETED, tombstone
+from fakes import api_app, execute, library_api
+from rag_fakes import FakeRetriever, conversations_on, fake_graph, index_document, replying
+from streams import events_until_terminal, question_input, served_over_http, sse_events
 
 from two_step_rag_app.settings import DatabaseSettings
+
+GUIDE = """# Guide
+
+Set the zanzibar option before you start.
+"""
 
 EARLY = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
 LATE = datetime(2026, 12, 6, 10, 0, tzinfo=UTC)
@@ -70,3 +77,69 @@ async def test_only_the_most_recent_conversations_are_listed(database: DatabaseS
         listed = await conversations.recent(limit=1)
 
     assert [summary.id for summary in listed] == [newer]
+
+
+async def test_a_conversation_is_summarised_by_its_latest_message(
+    database: DatabaseSettings,
+) -> None:
+    conversation_id = await _conversation(database, "Hours", EARLY, LATE)
+
+    async with library_api(database) as client:
+        response = await client.get(f"/api/conversations/{conversation_id}")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": str(conversation_id),
+        "title": "Hours",
+        "created_at": "2026-12-06T09:00:00Z",
+        "updated_at": "2026-12-06T10:00:00Z",
+    }
+
+
+async def test_a_conversation_without_messages_was_last_active_when_created(
+    database: DatabaseSettings,
+) -> None:
+    conversation_id = await _conversation(database, "First question being answered")
+
+    async with library_api(database) as client:
+        response = await client.get(f"/api/conversations/{conversation_id}")
+
+    assert response.json()["updated_at"] == "2026-12-06T09:00:00Z"
+
+
+async def test_an_unknown_conversation_is_not_found(database: DatabaseSettings) -> None:
+    unknown = uuid.uuid4()
+
+    async with library_api(database) as client:
+        summary = await client.get(f"/api/conversations/{unknown}")
+        deleted = await client.delete(f"/api/conversations/{unknown}")
+
+    for response in (summary, deleted):
+        assert response.status_code == 404
+        assert response.json()["code"] == "conversation_not_found"
+
+
+async def test_deleting_removes_the_turns_citations_runs_and_events(
+    database: DatabaseSettings,
+) -> None:
+    await index_document(database, GUIDE)
+    thread_id = uuid.uuid4()
+    kept = await _conversation(database, "Kept", EARLY)
+    command = {"id": 1, "method": "run.start", "params": {"input": question_input("zanzibar")}}
+
+    async with served_over_http(api_app(database, chat_model=replying("Set it [1]."))) as client:
+        await client.post(f"/api/threads/{thread_id}/commands", json=command)
+        async with client.stream(
+            "POST", f"/api/threads/{thread_id}/stream/events", json={"channels": ["lifecycle"]}
+        ) as response:
+            await events_until_terminal(sse_events(response))
+        before = await tombstone(database, thread_id)
+        deleted = await client.delete(f"/api/conversations/{thread_id}")
+        listed = (await client.get("/api/conversations")).json()
+
+    _title, _deleted, messages, citations, runs, events = before
+    assert (messages, citations, runs) == (2, 1, 1)
+    assert events > 0
+    assert deleted.status_code == 204
+    assert await tombstone(database, thread_id) == DELETED
+    assert [conversation["id"] for conversation in listed] == [str(kept)]

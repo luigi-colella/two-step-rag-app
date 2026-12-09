@@ -41,13 +41,19 @@ export type Outcome =
 interface Thread {
   /** Whether a Question was asked: a stream may wait for a thread that does not exist yet. */
   exists: boolean
+  /** Whether it was deleted: only its id is left (ADR-0036). */
+  deleted: boolean
   messages: StoredMessage[]
   answers: Record<string, AnswerInfo>
   events: ProtocolEvent[]
   running: boolean
   createdAt: number
   readonly listeners: Set<() => void>
+  /** Close the thread's open event streams. */
+  readonly closers: Set<() => void>
 }
+
+export const DELETED_MESSAGE = 'This conversation was deleted.'
 
 const GRAPH_NAME = 'two-step-rag'
 
@@ -107,6 +113,9 @@ function matches(event: ProtocolEvent, channels: readonly string[]): boolean {
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
+
+const NOT_FOUND = { code: 'conversation_not_found', message: 'This conversation does not exist.', document: null }
+const DELETED = { code: 'conversation_deleted', message: DELETED_MESSAGE, document: null }
 
 export class FakeThreads {
   readonly threads = new Map<string, Thread>()
@@ -173,12 +182,15 @@ export class FakeThreads {
       return this.command(threadId, (await request.json()) as Command)
     }
     const thread = this.thread(threadId)
+    if (thread.deleted) {
+      return json(DELETED, 404)
+    }
     if (route === 'stream/events') {
       const body = (await request.json()) as { channels?: string[]; since?: number }
       return this.stream(thread, body.channels ?? [], body.since ?? 0, request.signal)
     }
     if (!thread.exists) {
-      return json({ code: 'conversation_not_found', message: 'This conversation does not exist.' }, 404)
+      return json(NOT_FOUND, 404)
     }
     if (route === 'state') {
       return json(this.state(threadId, thread))
@@ -186,17 +198,53 @@ export class FakeThreads {
     return json([this.state(threadId, thread)])
   }
 
+  /** `GET /conversations/{id}`: the Conversation titled after its first Question, or `title`. */
+  summary(threadId: string, title?: string): Response {
+    const thread = this.thread(threadId)
+    if (thread.deleted) {
+      return json(DELETED, 404)
+    }
+    if (!thread.exists && title === undefined) {
+      return json(NOT_FOUND, 404)
+    }
+    const createdAt = new Date(thread.createdAt).toISOString()
+    return json({
+      id: threadId,
+      title: title ?? thread.messages[0]?.content ?? '',
+      created_at: createdAt,
+      updated_at: createdAt,
+    })
+  }
+
+  /** `DELETE /conversations/{id}`: stop its run, forget its messages and close its streams. */
+  delete(threadId: string): Response {
+    const thread = this.thread(threadId)
+    if (thread.deleted) {
+      return json(DELETED, 404)
+    }
+    if (!thread.exists) {
+      return json(NOT_FOUND, 404)
+    }
+    Object.assign(thread, { deleted: true, running: false, messages: [], answers: {}, events: [] })
+    for (const close of thread.closers) {
+      close()
+    }
+    return new Response(null, { status: 204 })
+  }
+
   private thread(threadId: string): Thread {
     let thread = this.threads.get(threadId)
     if (thread === undefined) {
       thread = {
         exists: false,
+        deleted: false,
         messages: [],
         answers: {},
         events: [],
         running: false,
         createdAt: Date.now(),
         listeners: new Set(),
+        closers: new Set(),
       }
       this.threads.set(threadId, thread)
     }
@@ -232,6 +280,9 @@ export class FakeThreads {
       this.refusal = null
       return json({ type: 'error', id, error, message })
     }
+    if (this.thread(threadId).deleted) {
+      return json({ type: 'error', id, error: 'invalid_argument', message: DELETED_MESSAGE })
+    }
     const asked = command.params?.input?.messages?.at(-1)
     const question: StoredMessage = { type: 'human', id: asked?.id ?? newId(), content: String(asked?.content) }
     this.asked.push(question.content)
@@ -259,6 +310,9 @@ export class FakeThreads {
     }
     if (this.gate !== null && this.gateStage === 'before-text') {
       await this.gate
+    }
+    if (thread.deleted) {
+      return
     }
     const answerId = newId()
     const words = outcome.text.split(/(?<= )/)
@@ -328,10 +382,14 @@ export class FakeThreads {
         }
         listener = flush
         thread.listeners.add(flush)
-        signal.addEventListener('abort', () => {
-          thread.listeners.delete(flush)
-          controller.close()
-        })
+        const close = () => {
+          if (thread.closers.delete(close)) {
+            thread.listeners.delete(flush)
+            controller.close()
+          }
+        }
+        thread.closers.add(close)
+        signal.addEventListener('abort', close)
         flush()
       },
       cancel: () => {

@@ -39,3 +39,4 @@ Decisions are recorded in [MADR 4.0](https://adr.github.io/madr) format. Rules: 
 | [0033](0033-evaluation-corpus-judge-and-runner.md) | Evaluation corpus, judge model and runner | superseded by ADR-0035 |
 | [0034](0034-terminal-review-of-the-evaluation-dataset.md) | Terminal review of the evaluation dataset | superseded by ADR-0035 |
 | [0035](0035-evaluations-in-langsmith-on-traced-runs.md) | Evaluations in LangSmith on traced runs | accepted |
+| [0036](0036-conversation-deletion.md) | Conversation deletion | accepted |

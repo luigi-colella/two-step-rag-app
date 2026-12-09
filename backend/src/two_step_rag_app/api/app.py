@@ -164,6 +164,8 @@ def create_app(
         prefix=API_PREFIX,
     )
     app.include_router(passages_router(library, api_limit=api_limit), prefix=API_PREFIX)
-    app.include_router(conversations_router(conversations, api_limit=api_limit), prefix=API_PREFIX)
+    app.include_router(
+        conversations_router(conversations, threads, api_limit=api_limit), prefix=API_PREFIX
+    )
     app.include_router(threads_router(threads, api_limit=api_limit), prefix=API_PREFIX)
     return app

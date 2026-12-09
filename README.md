@@ -59,6 +59,7 @@ The app is served on http://localhost (Caddy). `migrate` applies the database mi
 1. **Documents** (`/documents`): upload Markdown files. Each one is indexed in the background and moves from *Pending* through *Processing* to *Indexed* (or *Failed*, with the reason and a Retry action). A file with `<script>` elements asks before removing them; a file with the same content as a Document is refused, one with the same name can replace it or be kept beside it.
 2. **Chat** (`/chat`): ask a Question. The Answer streams in, cites its sources with numbered markers whose popovers show the cited passage and open it in its Document, and states its Answer Status. Follow-up Questions use the earlier turns of the Conversation.
 3. Deleting a Document removes it from later Answers; earlier Answers that cite it say so and can be asked again.
+4. **Delete** on a Conversation removes its Questions and Answers for good, stopping an Answer still being written; old links to it say it was deleted.
 
 Each page has a help panel, in the drawer on the right, that explains its statuses and actions.
 

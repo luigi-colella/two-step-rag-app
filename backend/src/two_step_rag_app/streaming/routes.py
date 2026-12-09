@@ -7,7 +7,9 @@
 A thread is a Conversation with the same id; the first `run.start` creates it. Commands are
 answered in the protocol's own terms (`success` or `error` bodies). The state of a thread that
 does not exist is a 404; its event stream waits for the events of its first run, because the
-client subscribes to a new Conversation before asking its first Question.
+client subscribes to a new Conversation before asking its first Question. A deleted thread
+(ADR-0036) refuses `run.start`, and its state and event stream are a 404 `conversation_deleted`;
+deleting a thread ends its open event streams.
 """
 
 import json
@@ -21,6 +23,7 @@ from pydantic import BaseModel, Field, JsonValue
 
 from two_step_rag_app.api.rate_limit import RateLimit
 from two_step_rag_app.rag.errors import (
+    ConversationDeletedError,
     ConversationNotFoundError,
     InvalidQuestionError,
     QuestionInProgressError,
@@ -84,7 +87,7 @@ async def _run_command(
         )
     try:
         run_id = await threads.start_run(thread_id, command.params.get("input"))
-    except InvalidQuestionError as error:
+    except (InvalidQuestionError, ConversationDeletedError) as error:
         return CommandError(id=command.id, error="invalid_argument", message=error.message)
     except QuestionInProgressError as error:
         return CommandError(id=command.id, error="not_supported", message=error.message)
@@ -103,6 +106,10 @@ def threads_router(threads: Threads, *, api_limit: RateLimit) -> APIRouter:
     """Routes of threads; every route counts against `api_limit`."""
     router = APIRouter(dependencies=[Depends(api_limit)], tags=["threads"])
 
+    async def not_deleted(thread_id: uuid.UUID) -> None:
+        if await threads.is_deleted(thread_id):
+            raise ConversationDeletedError
+
     async def current_state(thread_id: uuid.UUID) -> dict[str, Any]:
         state = await threads.state(thread_id)
         if state is None:
@@ -116,13 +123,18 @@ def threads_router(threads: Threads, *, api_limit: RateLimit) -> APIRouter:
         """Carry out a command: `run.start` with a human message asks a Question."""
         return await _run_command(threads, thread_id, command)
 
-    @router.post("/threads/{thread_id}/stream/events", response_class=EventSourceResponse)
+    @router.post(
+        "/threads/{thread_id}/stream/events",
+        response_class=EventSourceResponse,
+        dependencies=[Depends(not_deleted)],
+    )
     async def stream_events(  # pyright: ignore[reportUnusedFunction] - registered by the decorator
         thread_id: uuid.UUID, request: EventStreamRequest
     ) -> AsyncIterable[ServerSentEvent]:
         """Stream the thread's events after `since`, then the new ones, until the client leaves.
 
-        A thread that does not exist yet streams the events of its first run once it starts.
+        A thread that does not exist yet streams the events of its first run once it starts. The
+        stream ends when the thread is deleted.
         """
         subscription = _subscription(request)
         async for event in threads.subscribe(thread_id, subscription, request.since):

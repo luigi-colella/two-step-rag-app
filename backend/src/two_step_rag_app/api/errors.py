@@ -22,6 +22,7 @@ from two_step_rag_app.library.errors import (
 from two_step_rag_app.library.validation import Rejection, UploadRejectedError
 from two_step_rag_app.rag.errors import (
     AiQuotaExhaustedError,
+    ConversationDeletedError,
     ConversationNotFoundError,
     InvalidQuestionError,
     QuestionError,
@@ -59,6 +60,7 @@ _LIBRARY_STATUS: dict[type[LibraryError], int] = {
 
 _QUESTION_STATUS: dict[type[QuestionError], int] = {
     ConversationNotFoundError: status.HTTP_404_NOT_FOUND,
+    ConversationDeletedError: status.HTTP_404_NOT_FOUND,
     InvalidQuestionError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     QuestionInProgressError: status.HTTP_409_CONFLICT,
     AiQuotaExhaustedError: status.HTTP_503_SERVICE_UNAVAILABLE,

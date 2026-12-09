@@ -2,7 +2,9 @@
 
 A Question and its Answer are stored together, with the Answer's Citations, once the graph has
 answered; a Question that fails is not stored. Conversations live in the `conversations`,
-`messages` and `citations` tables, not in a LangGraph checkpointer.
+`messages` and `citations` tables, not in a LangGraph checkpointer. A deleted Conversation keeps
+only its row, as a tombstone (ADR-0036): reading or answering in it raises
+`ConversationDeletedError`.
 """
 
 import uuid
@@ -26,6 +28,7 @@ from two_step_rag_app.db.models import (
 )
 from two_step_rag_app.rag.errors import (
     AiQuotaExhaustedError,
+    ConversationDeletedError,
     ConversationNotFoundError,
     InvalidQuestionError,
     is_quota_exhausted,
@@ -114,6 +117,24 @@ def conversation_title(question: str) -> str:
     return line if len(line) <= MAX_TITLE_LENGTH else f"{line[: MAX_TITLE_LENGTH - 1]}…"
 
 
+async def _existing(
+    session: AsyncSession, conversation_id: uuid.UUID, *, lock: bool = False
+) -> Conversation:
+    """Return the Conversation; raise if it does not exist or was deleted.
+
+    With `lock`, it cannot be deleted until the transaction ends.
+    """
+    query = select(Conversation).where(Conversation.id == conversation_id)
+    if lock:
+        query = query.with_for_update(key_share=True)
+    conversation = await session.scalar(query)
+    if conversation is None:
+        raise ConversationNotFoundError
+    if conversation.deleted_at is not None:
+        raise ConversationDeletedError
+    return conversation
+
+
 def _turns(messages: Sequence[Message]) -> list[Turn]:
     """Pair each Question with the Answer that follows it; unanswered Questions are dropped."""
     turns: list[Turn] = []
@@ -173,10 +194,12 @@ class Conversations:
         return tracing_context(enabled=self._tracing, client=self._tracing_client)
 
     async def history(self, conversation_id: uuid.UUID) -> list[Turn]:
-        """Return the last `HISTORY_TURNS` turns of the Conversation, oldest first."""
+        """Return the last `HISTORY_TURNS` turns of the Conversation, oldest first.
+
+        Raise `ConversationNotFoundError` or `ConversationDeletedError`.
+        """
         async with self._sessions() as session:
-            if await session.get(Conversation, conversation_id) is None:
-                raise ConversationNotFoundError
+            await _existing(session, conversation_id)
             latest = await session.scalars(
                 select(Message)
                 .where(Message.conversation_id == conversation_id)
@@ -191,8 +214,8 @@ class Conversations:
         """Answer `question`, in a new Conversation unless `conversation_id` names one; store it.
 
         Raise `InvalidQuestionError` for an empty or too long Question,
-        `ConversationNotFoundError` for an unknown Conversation and `AiQuotaExhaustedError` when
-        the AI service has no quota left.
+        `ConversationNotFoundError` for an unknown Conversation, `ConversationDeletedError` for a
+        deleted one and `AiQuotaExhaustedError` when the AI service has no quota left.
         """
         question = checked_question(question)
         history = [] if conversation_id is None else await self.history(conversation_id)
@@ -218,7 +241,8 @@ class Conversations:
 
         The messages get `question_id` and `answer_id` when given, new ids otherwise. A Citation
         of a Document deleted meanwhile is stored as a deleted-document Citation (FM-28): the
-        cited Documents are locked against deletion until the commit.
+        cited Documents are locked against deletion until the commit, and so is the Conversation:
+        one deleted meanwhile raises `ConversationDeletedError` (ADR-0036).
         """
         async with self._sessions.begin() as session:
             if conversation_id is None:
@@ -226,8 +250,8 @@ class Conversations:
                 session.add(conversation)
                 await session.flush()
                 conversation_id = conversation.id
-            elif await session.get(Conversation, conversation_id) is None:
-                raise ConversationNotFoundError
+            else:
+                await _existing(session, conversation_id, lock=True)
             question_message = Message(
                 id=question_id or uuid.uuid4(),
                 conversation_id=conversation_id,
@@ -250,7 +274,8 @@ class Conversations:
     async def recent(self, limit: int = RECENT_CONVERSATIONS) -> list[ConversationSummary]:
         """Return the Conversations with at least one stored message, most recently active first.
 
-        A Conversation whose first Question was never answered has no message and is left out.
+        A Conversation whose first Question was never answered has no message and is left out,
+        and so is a deleted one, whose messages are gone.
         """
         updated_at = func.max(Message.created_at).label("updated_at")
         async with self._sessions() as session:
@@ -266,13 +291,43 @@ class Conversations:
                 for id_, title, created, updated in rows
             ]
 
+    async def summary(self, conversation_id: uuid.UUID) -> ConversationSummary:
+        """Return the Conversation as the list shows it; active since its creation if it is empty.
+
+        Raise `ConversationNotFoundError` or `ConversationDeletedError`.
+        """
+        async with self._sessions() as session:
+            conversation = await _existing(session, conversation_id)
+            updated_at = await session.scalar(
+                select(func.max(Message.created_at)).where(
+                    Message.conversation_id == conversation_id
+                )
+            )
+        return ConversationSummary(
+            id=conversation.id,
+            title=conversation.title,
+            created_at=conversation.created_at,
+            updated_at=updated_at or conversation.created_at,
+        )
+
+    async def is_deleted(self, conversation_id: uuid.UUID) -> bool:
+        """Tell whether the Conversation was deleted; an unknown one was not."""
+        async with self._sessions() as session:
+            deleted_at = await session.scalar(
+                select(Conversation.deleted_at).where(Conversation.id == conversation_id)
+            )
+        return deleted_at is not None
+
     async def transcript(self, conversation_id: uuid.UUID) -> list[StoredMessage] | None:
         """Return every message of the Conversation, oldest first; `None` if it does not exist.
 
-        Two messages stored together keep their order: the Question comes first.
+        Two messages stored together keep their order: the Question comes first. Raise
+        `ConversationDeletedError` if it was deleted.
         """
         async with self._sessions() as session:
-            if await session.get(Conversation, conversation_id) is None:
+            try:
+                await _existing(session, conversation_id)
+            except ConversationNotFoundError:
                 return None
             messages = list(
                 await session.scalars(

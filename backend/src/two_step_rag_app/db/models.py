@@ -209,13 +209,21 @@ class UpsertionRecord(Base):
 
 
 class Conversation(Base):
-    """A sequence of Questions and Answers."""
+    """A sequence of Questions and Answers.
+
+    Deleting a Conversation removes its messages and runs and keeps this row as a tombstone,
+    with `deleted_at` set and the title cleared (ADR-0036).
+    """
 
     __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint("deleted_at IS NULL OR title = ''", name="title_cleared_when_deleted"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Message(Base):

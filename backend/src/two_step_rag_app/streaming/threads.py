@@ -8,6 +8,9 @@ last sequence number it saw misses nothing and gets nothing twice (FM-33).
 
 Runs live in the api process: at shutdown the running ones fail, and at start any run left
 running by a crash is failed, so that no client waits forever.
+
+Deleting a thread (ADR-0036) stops its running run, deletes the Conversation and ends the
+thread's subscriptions; the client's reconnection is then refused.
 """
 
 import asyncio
@@ -17,7 +20,7 @@ import warnings
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -30,6 +33,7 @@ from two_step_rag_app.db.models import RunStatus
 from two_step_rag_app.rag.conversations import Conversations, checked_question, trace_config
 from two_step_rag_app.rag.errors import (
     AiQuotaExhaustedError,
+    ConversationDeletedError,
     QuestionError,
     is_quota_exhausted,
 )
@@ -57,6 +61,7 @@ RUN_TIMEOUT_SECONDS = 180.0
 FAILED_MESSAGE = "The question could not be answered. Please try again."
 TIMEOUT_MESSAGE = "The answer took too long. Please ask again."
 RESTARTED_MESSAGE = "The service restarted before the answer was complete. Please ask again."
+DELETED_MESSAGE = ConversationDeletedError().message
 
 
 def failure_message(error: BaseException) -> str:
@@ -70,29 +75,43 @@ def failure_message(error: BaseException) -> str:
     return FAILED_MESSAGE
 
 
+@dataclass(eq=False)
+class Listener:
+    """A subscription's view of its thread: woken on new events, ended when it is deleted."""
+
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
+    ended: bool = False
+
+
 class Signals:
-    """Wakes the subscriptions of a thread when it has new events."""
+    """Wakes the subscriptions of a thread when it has new events, or ends them."""
 
     def __init__(self) -> None:
         """Start with no subscription."""
-        self._events: defaultdict[uuid.UUID, set[asyncio.Event]] = defaultdict(set)
+        self._listeners: defaultdict[uuid.UUID, set[Listener]] = defaultdict(set)
 
     @contextmanager
-    def listen(self, thread_id: uuid.UUID) -> Generator[asyncio.Event]:
-        """Yield an event set whenever the thread has new events."""
-        event = asyncio.Event()
-        self._events[thread_id].add(event)
+    def listen(self, thread_id: uuid.UUID) -> Generator[Listener]:
+        """Yield a listener woken whenever the thread has new events or ends."""
+        listener = Listener()
+        self._listeners[thread_id].add(listener)
         try:
-            yield event
+            yield listener
         finally:
-            self._events[thread_id].discard(event)
-            if not self._events[thread_id]:
-                del self._events[thread_id]
+            self._listeners[thread_id].discard(listener)
+            if not self._listeners[thread_id]:
+                del self._listeners[thread_id]
 
     def notify(self, thread_id: uuid.UUID) -> None:
         """Wake every subscription of the thread."""
-        for event in self._events.get(thread_id, ()):
-            event.set()
+        for listener in self._listeners.get(thread_id, ()):
+            listener.wake.set()
+
+    def end(self, thread_id: uuid.UUID) -> None:
+        """End every subscription of the thread."""
+        for listener in self._listeners.get(thread_id, ()):
+            listener.ended = True
+            listener.wake.set()
 
 
 def _numbered(
@@ -110,6 +129,8 @@ class _LiveRun:
 
     run: Run
     next_seq: int
+    cancel_message: str = RESTARTED_MESSAGE
+    """What the user reads if the run is cancelled."""
 
 
 class Threads:
@@ -130,6 +151,7 @@ class Threads:
         self._timeout_seconds = timeout_seconds
         self._signals = Signals()
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
+        self._live: dict[uuid.UUID, _LiveRun] = {}
 
     def _is_live(self, run_id: uuid.UUID) -> bool:
         return run_id in self._tasks
@@ -137,8 +159,9 @@ class Threads:
     async def start_run(self, thread_id: uuid.UUID, run_input: object) -> uuid.UUID:
         """Start answering the Question in `run_input`; return the run id.
 
-        Raise `InvalidQuestionError` if the input holds no valid Question and
-        `QuestionInProgressError` while another Question of the thread is being answered.
+        Raise `InvalidQuestionError` if the input holds no valid Question,
+        `ConversationDeletedError` if the thread was deleted and `QuestionInProgressError` while
+        another Question of the thread is being answered.
         """
         asked = asked_question(run_input)
         question = checked_question(asked.text)
@@ -166,6 +189,7 @@ class Threads:
             new, is_live=self._is_live, first_events=first_events
         )
         live = _LiveRun(run, next_seq)
+        self._live[run.id] = live
         self._tasks[run.id] = asyncio.create_task(self._execute(live), name=f"run {run.id}")
         self._signals.notify(thread_id)
         return run.id
@@ -236,13 +260,14 @@ class Threads:
                 None,
             )
         except asyncio.CancelledError:
-            await self._fail(live, RESTARTED_MESSAGE)
+            await self._fail(live, live.cancel_message)
             raise
         except Exception as error:
             logger.exception("question not answered", extra={"run_id": str(run.id)})
             await self._fail(live, failure_message(error))
         finally:
             del self._tasks[run.id]
+            del self._live[run.id]
 
     async def _fail(self, live: _LiveRun, message: str) -> None:
         try:
@@ -253,7 +278,10 @@ class Threads:
             logger.exception("the end of a run was not stored", extra={"run_id": str(live.run.id)})
 
     async def state(self, thread_id: uuid.UUID) -> dict[str, Any] | None:
-        """Return the thread state, or `None` if the thread does not exist."""
+        """Return the thread state, or `None` if the thread does not exist.
+
+        Raise `ConversationDeletedError` if it was deleted.
+        """
         transcript = await self._conversations.transcript(thread_id)
         if transcript is None:
             return None
@@ -278,17 +306,50 @@ class Threads:
     ) -> AsyncGenerator[ProtocolEvent]:
         """Yield the thread's events numbered after `since` (all if `None`), then new ones.
 
-        Never ends by itself: the client closes the stream.
+        Ends only when the thread is deleted, or was already deleted (`is_deleted` tells it
+        before streaming); otherwise the client closes the stream.
         """
         cursor = -1 if since is None else since
-        with self._signals.listen(thread_id) as wake:
+        with self._signals.listen(thread_id) as listener:
+            if await self.is_deleted(thread_id):
+                return
             while True:
-                wake.clear()
+                listener.wake.clear()
                 for event in await self._store.events_after(thread_id, cursor):
                     cursor = event["seq"]
                     if matches(event, subscription):
                         yield event
-                await wake.wait()
+                await listener.wake.wait()
+                if listener.ended:
+                    return
+
+    async def is_deleted(self, thread_id: uuid.UUID) -> bool:
+        """Tell whether the thread was deleted."""
+        return await self._conversations.is_deleted(thread_id)
+
+    async def delete(self, thread_id: uuid.UUID) -> None:
+        """Delete the thread's Conversation, stopping its running run; end its subscriptions.
+
+        The run fails with `DELETED_MESSAGE`. Raise `ConversationNotFoundError` or
+        `ConversationDeletedError`.
+        """
+
+        async def stop_runs() -> None:
+            await self._stop_runs(thread_id, DELETED_MESSAGE)
+
+        await self._store.delete(thread_id, deleted_at=self._clock(), stop_runs=stop_runs)
+        self._signals.end(thread_id)
+
+    async def _stop_runs(self, thread_id: uuid.UUID, message: str) -> None:
+        """Cancel the thread's runs in this process; each fails with `message`."""
+        tasks: list[asyncio.Task[None]] = []
+        for run_id, live in self._live.items():
+            if live.run.conversation_id == thread_id:
+                live.cancel_message = message
+                tasks.append(self._tasks[run_id])
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def recover(self) -> None:
         """Fail the runs that a stopped api process left running.

@@ -81,6 +81,8 @@ Health endpoints are served by the api and not exposed through Caddy. `/healthz`
 
 While the worker is down, uploads are accepted and wait as `pending`; the worker indexes them when it starts again. A Document stuck in ingestion for longer than `DOCUMENTS_STUCK_AFTER_SECONDS` is queued again by reconciliation and can be retried from the Documents page. A Document whose ingestion failed shows its reason and a Retry action.
 
+Conversations are kept until a user deletes one from the chat page. Deleting removes its Questions, Answers, Citations and stored stream events in one transaction and keeps only a row with its id and dates, so that old links say it was deleted ([ADR-0036](adr/0036-conversation-deletion.md)). Nothing removes Conversations automatically.
+
 ## TLS
 
 By default Caddy serves plain HTTP on every host name (`SITE_ADDRESS=:80`), which suits a host reached through a VPN or a TLS-terminating load balancer.
@@ -100,7 +102,7 @@ Create a key for this deployment only and restrict it to the Gemini API. Quotas 
 
 ## Tracing with LangSmith
 
-Tracing is off by default. Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` to send a trace of every Question (each graph step, its prompts, retrieved Chunks and outputs) to LangSmith ([ADR-0019](adr/0019-observability-with-langsmith.md)). `LANGSMITH_ENDPOINT` defaults to the EU region (`https://eu.api.smith.langchain.com`); `LANGSMITH_PROJECT` names the project the traces go to. Traces contain document text and Questions and leave the deployment. Online evaluations are off unless configured in LangSmith; evaluating answer quality on the traces: [`docs/evals.md`](evals.md).
+Tracing is off by default. Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` to send a trace of every Question (each graph step, its prompts, retrieved Chunks and outputs) to LangSmith ([ADR-0019](adr/0019-observability-with-langsmith.md)). `LANGSMITH_ENDPOINT` defaults to the EU region (`https://eu.api.smith.langchain.com`); `LANGSMITH_PROJECT` names the project the traces go to. Traces contain document text and Questions and leave the deployment; deleting a Conversation does not delete its traces, which LangSmith keeps until their retention ends. Online evaluations are off unless configured in LangSmith; evaluating answer quality on the traces: [`docs/evals.md`](evals.md).
 
 ### Retention
 
@@ -138,7 +140,7 @@ Migrations only move the database forward. To roll back, check out the previous 
 
 ## Security
 
-* **No authentication.** Anyone who reaches the application can read, upload and delete every Document and read every Conversation. Restrict who reaches ports 80 and 443: a firewall that admits known addresses, a VPN, or an authenticating reverse proxy in front of Caddy.
+* **No authentication.** Anyone who reaches the application can read, upload and delete every Document and read and delete every Conversation. Restrict who reaches ports 80 and 443: a firewall that admits known addresses, a VPN, or an authenticating reverse proxy in front of Caddy.
 * **Secrets.** `.env` holds the passwords and API keys; it is git-ignored and readable by its owner only. Postgres, RabbitMQ and the api are not published on a server (keep `compose.override.yaml` out); the RabbitMQ management UI is reachable only from the host through the development override.
 * **Containers.** The backend image runs as an unprivileged user. Caddy sets `X-Content-Type-Options` and `Referrer-Policy` and drops its `Server` header.
 * **Content.** `<script>` elements are removed from uploads after the user confirms ([ADR-0013](adr/0013-script-removal-at-upload.md)), and the document view shows Markdown and HTML as text, never rendered. Instructions written inside a Document are passed to the model as data (FM-27); whether a model follows them anyway can be checked with LangSmith evaluations.
