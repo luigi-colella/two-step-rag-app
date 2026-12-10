@@ -59,7 +59,8 @@ def cutoff_fusion(min_similarity: float) -> FusionFunction:
     """Drop vector results below `min_similarity`, then fuse with reciprocal rank fusion.
 
     Vector results carry their cosine distance (1 - similarity); full-text results all
-    matched the query, so all of them pass.
+    matched the query, so all of them pass. The fusion is chosen here on purpose:
+    langchain-postgres defaults to a weighted sum of the scores, not to reciprocal rank fusion.
     """
 
     def fuse(

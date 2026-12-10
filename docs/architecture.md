@@ -150,6 +150,8 @@ sequenceDiagram
   W->>Q: ack
 ```
 
+The api checks an upload in this order, so a file gets the first refusal that applies: validation, script detection and removal, the Fingerprint of the sanitized text (front matter included), Duplicate (refused before asking about scripts), same-name conflict, then the Pending Upload or the insert. The insert is `INSERT … ON CONFLICT (fingerprint) DO NOTHING`: a concurrent identical upload waits on the unique index, inserts nothing and is refused as a Duplicate (FM-07).
+
 ## Question flow
 
 ```mermaid
@@ -184,7 +186,7 @@ Answers stream to the browser over the subset of the Agent Protocol that LangCha
 | Route (under `/api`) | Purpose |
 |---|---|
 | `POST /threads/{id}/commands` | `run.start` with a human message in `input.messages` asks a Question and answers `{"type": "success", "result": {"run_id": ...}}`. Refusals are protocol errors with a message for the user: `invalid_argument` (empty, too long or no human message, FM-53; a deleted Conversation, FM-63), `not_supported` (another Question of the Conversation is being answered, FM-55), `unknown_command` (any other command). |
-| `POST /threads/{id}/stream/events` | Server-sent events (`event: message`, `id:` the event id) of the thread after `since`, then live ones; filtered by `channels`, `namespaces` and `depth`. A keep-alive comment is sent every 15 seconds of silence. The stream ends only when the Conversation is deleted (FM-64); a deleted thread's stream is a 404 `conversation_deleted`, which ends the client's reconnections. A thread that does not exist yet streams the events of its first run: the client subscribes to a new Conversation before asking (LangChain's adapter reads a missing thread's state as empty, not as missing). |
+| `POST /threads/{id}/stream/events` | Server-sent events (`event: message`, `id:` the event id) of the thread after `since`, then live ones; filtered by `channels`, `namespaces` and `depth`. A keep-alive comment is sent every 15 seconds of silence. The stream ends only when the Conversation is deleted (FM-64); a deleted thread's stream is a 404 `conversation_deleted`, which ends the client's reconnections. A thread that does not exist yet streams the events of its first run: the client subscribes to a new Conversation before asking (LangChain's adapter reads a missing thread's state as empty, not as missing: `HttpAgentServerAdapter.getState` returns `null` on a 404, so the SDK's own deferral for missing threads never starts). |
 | `GET /threads/{id}/state`, `POST /threads/{id}/history` | The thread state: `values.messages` (LangChain message dictionaries, with the stored ids), `values.answers` (status, model name and Citations of each Answer, by message id) and `next`, which is non-empty while a Question is being answered. History holds only the current state. 404 `conversation_deleted` for a deleted Conversation. |
 
 A **run** answers one Question:

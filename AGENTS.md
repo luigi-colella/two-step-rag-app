@@ -4,7 +4,7 @@ base-langchain-rag: a web app to ask questions about uploaded Markdown documents
 
 ## Where to look
 
-- **Starting or resuming work** → `PLAN.md` at the repository root, when present: current phase, next step, how to hand off. It is a local working file (git-ignored); update it before ending the session.
+- **Starting or resuming work** → the repository's open GitHub Issues: planned work, known limits and technical debt.
 - **Changing code an ADR covers** → read the accepted ADRs in [`docs/adr/`](docs/adr/README.md) first. They record what was decided, why, and which alternatives were already rejected.
 - **Naming anything** (code, UI text, docs) → [`docs/glossary.md`](docs/glossary.md).
 - **Adding behaviour that can fail** → [`docs/failure-modes.md`](docs/failure-modes.md).

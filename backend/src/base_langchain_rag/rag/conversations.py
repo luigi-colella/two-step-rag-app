@@ -213,6 +213,9 @@ class Conversations:
     ) -> AnsweredQuestion:
         """Answer `question`, in a new Conversation unless `conversation_id` names one; store it.
 
+        A non-streaming path kept for tests of the graph and storage: the api answers Questions
+        through `base_langchain_rag.streaming`.
+
         Raise `InvalidQuestionError` for an empty or too long Question,
         `ConversationNotFoundError` for an unknown Conversation, `ConversationDeletedError` for a
         deleted one and `AiQuotaExhaustedError` when the AI service has no quota left.

@@ -34,6 +34,8 @@ function DocumentText({ content, passage }: { content: string; passage: Passage 
                 }
                 const ref = marked ? undefined : firstHighlight
                 marked = true
+                // Cloudscape has no component for highlighting a span of text, so a plain <mark>
+                // is the one exception to the Cloudscape-only rule.
                 return (
                   <mark key={index} ref={ref}>
                     {segment.text}
