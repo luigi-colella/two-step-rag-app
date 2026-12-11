@@ -1,5 +1,5 @@
 [project]
-name = "two-step-rag-app"
+name = "base-langchain-rag"
 version = "0.1.0"
 description = "Ask questions about uploaded Markdown documents, answered by a two-step RAG pipeline with validated citations"
 requires-python = ">=3.13,<3.14"
@@ -33,7 +33,7 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "two_step_rag_app"
+module-name = "base_langchain_rag"
 
 [dependency-groups]
 dev = [
@@ -61,7 +61,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"src/two_step_rag_app/db/migrations/**" = [
+"src/base_langchain_rag/db/migrations/**" = [
   "INP001", # Alembic loads env.py and revisions by path, not as a package
 ]
 "tests/**" = [
@@ -98,7 +98,7 @@ branch = true
 # SQLAlchemy's asyncio extension runs database calls in greenlets.
 concurrency = ["greenlet", "thread"]
 # A path, not the package name: Alembic loads env.py and the revisions by path.
-source = ["src/two_step_rag_app"]
+source = ["src/base_langchain_rag"]
 
 [tool.coverage.report]
 include_namespace_packages = true

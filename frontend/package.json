@@ -1,5 +1,5 @@
 {
-  "name": "two-step-rag-app-frontend",
+  "name": "base-langchain-rag-frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,7 +11,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
-    "generate:api": "uv run --directory ../backend --locked python -m two_step_rag_app.api.openapi ../frontend/openapi.json && node scripts/generate-api-types.ts",
+    "generate:api": "uv run --directory ../backend --locked python -m base_langchain_rag.api.openapi ../frontend/openapi.json && node scripts/generate-api-types.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

@@ -4,9 +4,9 @@ from enum import StrEnum
 
 import pytest
 
-from two_step_rag_app.messaging.publisher import PublishError
-from two_step_rag_app.messaging.rabbitmq import RabbitMQ
-from two_step_rag_app.settings import BrokerSettings
+from base_langchain_rag.messaging.publisher import PublishError
+from base_langchain_rag.messaging.rabbitmq import RabbitMQ
+from base_langchain_rag.settings import BrokerSettings
 
 
 class MissingQueue(StrEnum):

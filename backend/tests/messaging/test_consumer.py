@@ -7,10 +7,10 @@ import pytest
 from aio_pika.exceptions import ChannelNotFoundEntity
 from brokers import consume_until, get_message
 
-from two_step_rag_app.messaging.consumer import consume
-from two_step_rag_app.messaging.jobs import MalformedJobError
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import BrokerSettings
+from base_langchain_rag.messaging.consumer import consume
+from base_langchain_rag.messaging.jobs import MalformedJobError
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import BrokerSettings
 
 
 async def test_a_handled_job_is_acked(broker: BrokerSettings) -> None:

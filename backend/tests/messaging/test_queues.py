@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from two_step_rag_app.messaging.queues import Queue
+from base_langchain_rag.messaging.queues import Queue
 
 DEFINITIONS = Path(__file__).parents[3] / "infra" / "rabbitmq" / "definitions.json"
 

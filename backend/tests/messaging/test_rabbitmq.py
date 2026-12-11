@@ -12,15 +12,15 @@ import pytest
 from aio_pika.abc import AbstractConnection, AbstractIncomingMessage
 from brokers import get_message, unreachable_broker
 
-from two_step_rag_app.messaging.jobs import IngestJob
-from two_step_rag_app.messaging.publisher import PublishError
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.messaging.rabbitmq import (
+from base_langchain_rag.messaging.jobs import IngestJob
+from base_langchain_rag.messaging.publisher import PublishError
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.messaging.rabbitmq import (
     MissingConsumerError,
     RabbitIngestPublisher,
     RabbitMQ,
 )
-from two_step_rag_app.settings import BrokerSettings
+from base_langchain_rag.settings import BrokerSettings
 
 
 async def test_an_ingest_job_is_confirmed_and_queued_as_persistent_json(

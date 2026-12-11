@@ -4,7 +4,7 @@ from textwrap import dedent
 
 import pytest
 
-from two_step_rag_app.ingestion.markdown_support import (
+from base_langchain_rag.ingestion.markdown_support import (
     COMPLEX_LIST_ITEM,
     FENCED_CODE_BLOCK,
     HTML_BLOCK,

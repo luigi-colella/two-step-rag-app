@@ -5,7 +5,7 @@ A code block is refused before that, as Markdown that is not supported yet (FM-3
 
 from fakes import library_api, upload
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 CONTENT = (
     "# Embedding the widget\n\n"

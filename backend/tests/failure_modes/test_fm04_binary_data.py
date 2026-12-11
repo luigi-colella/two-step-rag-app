@@ -2,7 +2,7 @@
 
 from fakes import library_api, upload
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 
 async def test_a_file_with_nul_bytes_is_rejected(database: DatabaseSettings) -> None:

@@ -10,7 +10,7 @@ from fakes import (
 )
 from google.genai.errors import ClientError
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 
 async def test_a_rejected_document_fails_at_once(database: DatabaseSettings) -> None:

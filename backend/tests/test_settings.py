@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import (
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import (
     ApiSettings,
     BrokerSettings,
     DatabaseSettings,
@@ -104,7 +104,7 @@ def test_the_worker_needs_the_gemini_key_and_bounds_its_ingestion(
 def test_heartbeat_defaults_to_a_file_in_the_temporary_directory() -> None:
     settings = HeartbeatSettings()
 
-    assert settings.heartbeat_file.name == "two-step-rag-app.heartbeat"
+    assert settings.heartbeat_file.name == "base-langchain-rag.heartbeat"
     assert settings.heartbeat_max_age_seconds > settings.heartbeat_interval_seconds
 
 
@@ -118,7 +118,7 @@ def test_empty_variables_fall_back_to_the_defaults(monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("POSTGRES_DB", "")
     monkeypatch.setenv("POSTGRES_PASSWORD", "db-secret")
 
-    assert DatabaseSettings.from_env().postgres_db == "two_step_rag_app"
+    assert DatabaseSettings.from_env().postgres_db == "base_langchain_rag"
 
 
 def test_scheduled_jobs_run_every_15_minutes_by_default() -> None:

@@ -9,11 +9,11 @@ from datetime import timedelta
 from brokers import get_message
 from fakes import FakeClock, execute, insert_pending_upload, scheduled_body, scheduled_handler
 
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.messaging.rabbitmq import RabbitMQ
-from two_step_rag_app.scheduler.service import publish_job
-from two_step_rag_app.settings import BrokerSettings, DatabaseSettings
-from two_step_rag_app.worker.maintenance import purge_expired_uploads
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.messaging.rabbitmq import RabbitMQ
+from base_langchain_rag.scheduler.service import publish_job
+from base_langchain_rag.settings import BrokerSettings, DatabaseSettings
+from base_langchain_rag.worker.maintenance import purge_expired_uploads
 
 
 async def test_a_job_older_than_its_interval_is_skipped(database: DatabaseSettings) -> None:

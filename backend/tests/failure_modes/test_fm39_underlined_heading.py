@@ -3,7 +3,7 @@
 import pytest
 from fakes import unsupported_markdown_message
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 
 @pytest.mark.parametrize("underline", ["=====", "-----"])

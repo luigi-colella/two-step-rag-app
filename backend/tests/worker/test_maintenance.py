@@ -19,11 +19,11 @@ from fakes import (
     scheduled_handler,
 )
 
-from two_step_rag_app.ingestion.failures import DEAD_LETTERED_REASON, EXHAUSTED_REASON
-from two_step_rag_app.messaging.dead_letters import DeadLetter
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import DatabaseSettings
-from two_step_rag_app.worker.maintenance import (
+from base_langchain_rag.ingestion.failures import DEAD_LETTERED_REASON, EXHAUSTED_REASON
+from base_langchain_rag.messaging.dead_letters import DeadLetter
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import DatabaseSettings
+from base_langchain_rag.worker.maintenance import (
     DEAD_LETTER_BATCH,
     Reconciler,
     purge_expired_uploads,

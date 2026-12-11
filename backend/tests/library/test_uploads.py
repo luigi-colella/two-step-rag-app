@@ -2,10 +2,10 @@
 
 import pytest
 
-from two_step_rag_app.library.fingerprint import fingerprint
-from two_step_rag_app.library.scripts import ScriptElement
-from two_step_rag_app.library.uploads import confirmation_message, prepare_upload
-from two_step_rag_app.library.validation import Rejection, UploadRejectedError
+from base_langchain_rag.library.fingerprint import fingerprint
+from base_langchain_rag.library.scripts import ScriptElement
+from base_langchain_rag.library.uploads import confirmation_message, prepare_upload
+from base_langchain_rag.library.validation import Rejection, UploadRejectedError
 
 
 def test_the_fingerprint_and_front_matter_come_from_the_sanitized_text() -> None:

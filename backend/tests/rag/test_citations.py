@@ -2,8 +2,8 @@
 
 import pytest
 
-from two_step_rag_app.db.models import AnswerStatus
-from two_step_rag_app.rag.citations import (
+from base_langchain_rag.db.models import AnswerStatus
+from base_langchain_rag.rag.citations import (
     NOT_FOUND_MESSAGE,
     CitationCheck,
     check_citations,

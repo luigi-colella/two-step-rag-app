@@ -13,9 +13,9 @@ from fakes import (
     insert_document,
 )
 
-from two_step_rag_app.messaging.jobs import MalformedJobError
-from two_step_rag_app.settings import DatabaseSettings
-from two_step_rag_app.worker.ingest import Backoff
+from base_langchain_rag.messaging.jobs import MalformedJobError
+from base_langchain_rag.settings import DatabaseSettings
+from base_langchain_rag.worker.ingest import Backoff
 
 
 async def test_a_pending_document_is_indexed(

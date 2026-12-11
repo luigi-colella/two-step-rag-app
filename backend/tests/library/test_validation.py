@@ -2,7 +2,7 @@
 
 import pytest
 
-from two_step_rag_app.library.validation import (
+from base_langchain_rag.library.validation import (
     MAX_FILE_BYTES,
     Rejection,
     UploadRejectedError,

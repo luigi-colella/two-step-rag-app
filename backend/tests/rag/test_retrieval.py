@@ -9,8 +9,8 @@ from typing import Any
 
 from rag_fakes import index_document, retriever_on
 
-from two_step_rag_app.rag.retrieval import RetrievedChunk, cutoff_fusion
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.rag.retrieval import RetrievedChunk, cutoff_fusion
+from base_langchain_rag.settings import DatabaseSettings
 
 GUIDE = """# Guide
 

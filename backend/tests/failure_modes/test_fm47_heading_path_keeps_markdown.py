@@ -1,6 +1,6 @@
 """FM-47 (accepted limit): the heading path keeps a heading's inline Markdown and closing `#`."""
 
-from two_step_rag_app.ingestion.splitter import MarkdownSplitter
+from base_langchain_rag.ingestion.splitter import MarkdownSplitter
 
 
 def test_the_heading_path_holds_the_heading_as_written() -> None:

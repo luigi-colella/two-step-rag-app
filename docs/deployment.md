@@ -1,6 +1,6 @@
 # Deployment
 
-How to run two-step-rag-app on a server and keep it running. The services and their roles are described in [`architecture.md`](architecture.md).
+How to run base-langchain-rag on a server and keep it running. The services and their roles are described in [`architecture.md`](architecture.md).
 
 ## Target
 

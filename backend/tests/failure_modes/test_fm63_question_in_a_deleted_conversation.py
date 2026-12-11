@@ -11,7 +11,7 @@ from fakes import api_app
 from rag_fakes import replying
 from streams import events_until_terminal, question_input, served_over_http, sse_events
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 DELETED_BODY = {
     "code": "conversation_deleted",

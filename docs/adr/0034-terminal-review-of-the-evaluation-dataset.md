@@ -32,7 +32,7 @@ Chosen option: "Evidence quotes in the dataset and a terminal tool (Textual)", b
 * Each answerable question lists `evidence`: passages of its sources quoted as plain text. A quote is matched ignoring whitespace, link targets, HTML tags and emphasis markers, so it can span a line break or a list item. Tests require evidence for every answerable question and fail when a quote is not in its sources.
 * Each question has an optional `review`: `status` (`approved` or `rejected`) and an optional `note`.
 * Evidence and reviews are not inputs of a run, so they do not change the dataset version.
-* `python -m two_step_rag_app.evals.review` shows one question at a time and saves each verdict at once; the questions file has one canonical YAML form (`dump_questions`), so a save changes only the verdict's lines. Textual is a development dependency, like the rest of the evaluation tooling.
+* `python -m base_langchain_rag.evals.review` shows one question at a time and saves each verdict at once; the questions file has one canonical YAML form (`dump_questions`), so a save changes only the verdict's lines. Textual is a development dependency, like the rest of the evaluation tooling.
 
 ### Consequences
 

@@ -14,11 +14,11 @@ import uvicorn
 from alembic import command
 from fastapi import FastAPI
 
-from two_step_rag_app import logs
-from two_step_rag_app.db.migrate import DATABASE_URL_ATTRIBUTE
-from two_step_rag_app.scheduler import service as scheduler_service
-from two_step_rag_app.settings import SchedulerSettings, WorkerSettings
-from two_step_rag_app.worker import service
+from base_langchain_rag import logs
+from base_langchain_rag.db.migrate import DATABASE_URL_ATTRIBUTE
+from base_langchain_rag.scheduler import service as scheduler_service
+from base_langchain_rag.settings import SchedulerSettings, WorkerSettings
+from base_langchain_rag.worker import service
 
 
 @pytest.fixture(autouse=True)
@@ -45,12 +45,12 @@ def _run_as_main(module: str) -> None:
 @pytest.mark.parametrize(
     "module",
     [
-        "two_step_rag_app.api.__main__",
-        "two_step_rag_app.worker.__main__",
-        "two_step_rag_app.scheduler.__main__",
-        "two_step_rag_app.worker.healthcheck",
-        "two_step_rag_app.scheduler.healthcheck",
-        "two_step_rag_app.db.migrate",
+        "base_langchain_rag.api.__main__",
+        "base_langchain_rag.worker.__main__",
+        "base_langchain_rag.scheduler.__main__",
+        "base_langchain_rag.worker.healthcheck",
+        "base_langchain_rag.scheduler.healthcheck",
+        "base_langchain_rag.db.migrate",
     ],
 )
 def test_importing_an_entry_point_starts_nothing(module: str) -> None:
@@ -71,7 +71,7 @@ def test_api_serves_the_application_on_port_8000(
 
     monkeypatch.setattr(uvicorn, "run", fake_run)
 
-    _run_as_main("two_step_rag_app.api")
+    _run_as_main("base_langchain_rag.api")
 
     (call,) = calls
     assert isinstance(call["app"], FastAPI)
@@ -89,7 +89,7 @@ def test_api_trusts_forwarded_addresses_from_the_configured_peers(
     monkeypatch.setattr(uvicorn, "run", lambda _app, **options: calls.append(options))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
 
-    _run_as_main("two_step_rag_app.api")
+    _run_as_main("base_langchain_rag.api")
 
     assert calls[0]["forwarded_allow_ips"] == "*"
 
@@ -104,7 +104,7 @@ def test_the_worker_consumes_jobs_with_settings_from_the_environment(
 
     monkeypatch.setattr(service, "run_worker", fake_run_worker)
 
-    _run_as_main("two_step_rag_app.worker")
+    _run_as_main("base_langchain_rag.worker")
 
     (settings,) = calls
     assert type(settings) is WorkerSettings
@@ -121,7 +121,7 @@ def test_the_scheduler_publishes_jobs_with_settings_from_the_environment(
 
     monkeypatch.setattr(scheduler_service, "run_scheduler", fake_run_scheduler)
 
-    _run_as_main("two_step_rag_app.scheduler")
+    _run_as_main("base_langchain_rag.scheduler")
 
     (settings,) = calls
     assert type(settings) is SchedulerSettings
@@ -135,10 +135,10 @@ def test_healthcheck_exits_with_the_heartbeat_status(
     monkeypatch.setenv("HEARTBEAT_FILE", str(tmp_path / "beat"))
 
     with pytest.raises(SystemExit) as missing:
-        _run_as_main(f"two_step_rag_app.{package}.healthcheck")
+        _run_as_main(f"base_langchain_rag.{package}.healthcheck")
     (tmp_path / "beat").touch()
     with pytest.raises(SystemExit) as fresh:
-        _run_as_main(f"two_step_rag_app.{package}.healthcheck")
+        _run_as_main(f"base_langchain_rag.{package}.healthcheck")
 
     assert missing.value.code == 1
     assert fresh.value.code == 0
@@ -155,10 +155,10 @@ def test_migrate_upgrades_the_configured_database_to_head(
     monkeypatch.setattr(command, "upgrade", fake_upgrade)
     monkeypatch.setenv("POSTGRES_HOST", "postgres")
 
-    _run_as_main("two_step_rag_app.db.migrate")
+    _run_as_main("base_langchain_rag.db.migrate")
 
     ((config, revision),) = calls
     assert revision == "head"
     assert config.attributes[DATABASE_URL_ATTRIBUTE].host == "postgres"
-    assert config.get_main_option("script_location") == "two_step_rag_app.db:migrations"
+    assert config.get_main_option("script_location") == "base_langchain_rag.db:migrations"
     assert logging_configured == [None]

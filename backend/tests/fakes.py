@@ -17,15 +17,15 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from two_step_rag_app.api.app import create_app
-from two_step_rag_app.db.models import EMBEDDING_DIMENSIONS
-from two_step_rag_app.messaging.dead_letters import DeadLetter
-from two_step_rag_app.messaging.jobs import IngestJob, ScheduledJob
-from two_step_rag_app.messaging.publisher import PublishError
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import ApiSettings, DatabaseSettings
-from two_step_rag_app.worker.ingest import DocumentIndexer, IngestHandler
-from two_step_rag_app.worker.scheduled import JobWork, ScheduledJobHandler
+from base_langchain_rag.api.app import create_app
+from base_langchain_rag.db.models import EMBEDDING_DIMENSIONS
+from base_langchain_rag.messaging.dead_letters import DeadLetter
+from base_langchain_rag.messaging.jobs import IngestJob, ScheduledJob
+from base_langchain_rag.messaging.publisher import PublishError
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import ApiSettings, DatabaseSettings
+from base_langchain_rag.worker.ingest import DocumentIndexer, IngestHandler
+from base_langchain_rag.worker.scheduled import JobWork, ScheduledJobHandler
 
 
 class FakePublisher:

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-two-step-rag-app: a web app to ask questions about uploaded Markdown documents, answered by a two-step RAG pipeline (LangChain/LangGraph) with validated citations. Python backend (`backend/`), React + Cloudscape frontend (`frontend/`), docker compose stack.
+base-langchain-rag: a web app to ask questions about uploaded Markdown documents, answered by a two-step RAG pipeline (LangChain/LangGraph) with validated citations. Python backend (`backend/`), React + Cloudscape frontend (`frontend/`), docker compose stack.
 
 ## Where to look
 

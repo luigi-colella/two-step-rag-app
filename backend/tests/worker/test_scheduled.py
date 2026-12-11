@@ -9,9 +9,9 @@ from fakes import FakeClock, execute, scheduled_body, scheduled_handler
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from two_step_rag_app.messaging.jobs import MalformedJobError, ScheduledJob
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.messaging.jobs import MalformedJobError, ScheduledJob
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import DatabaseSettings
 
 
 class WorkFailedError(Exception):

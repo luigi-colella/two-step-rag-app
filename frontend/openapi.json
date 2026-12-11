@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "two-step-rag-app",
+    "title": "base-langchain-rag",
     "version": "0.1.0"
   },
   "paths": {

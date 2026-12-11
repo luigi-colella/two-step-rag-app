@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from two_step_rag_app.api.openapi import main, openapi_document, write_openapi_document
+from base_langchain_rag.api.openapi import main, openapi_document, write_openapi_document
 
 
 def test_operations_are_named_after_their_route_functions() -> None:
@@ -46,11 +46,11 @@ def test_the_module_writes_the_document_to_the_path_it_is_given(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)  # the module is already imported
-        runpy.run_module("two_step_rag_app.api.openapi", run_name="__main__")
+        runpy.run_module("base_langchain_rag.api.openapi", run_name="__main__")
 
-    assert json.loads(path.read_text(encoding="utf-8"))["info"]["title"] == "two-step-rag-app"
+    assert json.loads(path.read_text(encoding="utf-8"))["info"]["title"] == "base-langchain-rag"
 
 
 def test_the_module_needs_exactly_one_path() -> None:
-    with pytest.raises(SystemExit, match=r"usage: python -m two_step_rag_app.api.openapi PATH"):
+    with pytest.raises(SystemExit, match=r"usage: python -m base_langchain_rag.api.openapi PATH"):
         main([])

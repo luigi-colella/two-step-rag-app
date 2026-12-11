@@ -28,7 +28,7 @@ decision-makers: project maintainer
 
 Chosen option: "`openapi-typescript` with `openapi-fetch`", because only types are generated, the runtime is a small library, and its dependency tree had no known vulnerability when this was decided, while `@hey-api/openapi-ts` 0.99 pulled in dependencies with critical and high advisories.
 
-* `python -m two_step_rag_app.api.openapi PATH` writes the api's OpenAPI document with placeholder settings and fake models: no service, credential or network is needed. Operation ids are the route functions' names (`list_documents`).
+* `python -m base_langchain_rag.api.openapi PATH` writes the api's OpenAPI document with placeholder settings and fake models: no service, credential or network is needed. Operation ids are the route functions' names (`list_documents`).
 * `frontend/openapi.json` (the document) and `frontend/src/api/schema.ts` (the generated types) are committed. `npm --prefix frontend run generate:api` regenerates both; `frontend/scripts/generate-api-types.ts` maps `format: binary` to `Blob`, so uploads are typed as files.
 * The pre-push hook `api-client` regenerates both files and fails when they change; CI runs the same generation and fails on any difference.
 * `openapi-typescript` 7 declares a peer dependency on TypeScript 5; an npm `overrides` entry lets it use the project's TypeScript 6, which the generation and the type check exercise on every run.

@@ -29,9 +29,9 @@ flowchart LR
 | `scheduler` | Publishes the maintenance Jobs on a timetable (APScheduler). No database access. Liveness through a heartbeat file. |
 | `postgres` | `pgvector/pgvector:pg17`. Documents, chunks and vectors, record manager, pending uploads, conversations, streamed answer runs and their replay buffers, `job_runs`. |
 | `rabbitmq` | RabbitMQ 4.4 with management UI; topology declared in `infra/rabbitmq/definitions.json` and imported at boot. |
-| `migrate` | Runs Alembic migrations (`python -m two_step_rag_app.db.migrate`), then exits. `api` and `worker` start after it succeeds. |
+| `migrate` | Runs Alembic migrations (`python -m base_langchain_rag.db.migrate`), then exits. `api` and `worker` start after it succeeds. |
 
-`api`, `worker`, `scheduler` and `migrate` run one image built from `backend/Dockerfile`, with different commands. Each reads only the settings it needs (`two_step_rag_app.settings`).
+`api`, `worker`, `scheduler` and `migrate` run one image built from `backend/Dockerfile`, with different commands. Each reads only the settings it needs (`base_langchain_rag.settings`).
 
 ### Health
 
@@ -39,7 +39,7 @@ flowchart LR
 |---|---|
 | `caddy` | `GET :2020/healthz`, an internal listener |
 | `api` | `GET /healthz`: the process answers. `/readyz` checks the database, the broker, that every queue has a consumer (the worker is up) and that every scheduled Job ran in the last two intervals (the scheduler is up), and answers 503 `degraded` naming the failed checks. |
-| `worker`, `scheduler` | `python -m two_step_rag_app.<service>.healthcheck`: the heartbeat file is at most 60 s old (both beat only while connected to the broker) |
+| `worker`, `scheduler` | `python -m base_langchain_rag.<service>.healthcheck`: the heartbeat file is at most 60 s old (both beat only while connected to the broker) |
 | `postgres` | `pg_isready` |
 | `rabbitmq` | `rabbitmq-diagnostics check_running` and `check_port_connectivity` |
 
@@ -61,7 +61,7 @@ Publishers use publisher confirms and `mandatory=True`: a message that the broke
 
 ## Ingestion
 
-The worker (`two_step_rag_app.worker`) handles an ingest job in three steps:
+The worker (`base_langchain_rag.worker`) handles an ingest job in three steps:
 
 1. **Start.** One transaction moves the Document from `pending` (or `processing`, after a crash) to `processing` and counts the attempt in `ingest_attempts`. A Document that is `indexed` or `failed` is skipped; a Document that does not exist yet is looked for again after 2, 4 and 8 seconds, then the job is discarded.
 2. **Index.** The text is split into Chunks by LangChain's `MarkdownHeaderTextSplitter` and `RecursiveCharacterTextSplitter` (1,500 characters, no overlap; [ADR-0029](adr/0029-langchain-markdown-splitting-and-unsupported-markdown.md)), embedded with `gemini-embedding-001` in 768 dimensions ([ADR-0006](adr/0006-gemini-models-through-langchain.md)) and written to `chunks` by `PGVectorStore` (with `content_tsv` for full-text search) through LangChain's indexing API and `SQLRecordManager` ([ADR-0009](adr/0009-pgvectorstore-hybrid-search-and-indexing.md)). A Chunk's id is derived from the SHA-256 of its text and metadata, and the record manager's group is the Document id, so indexing again writes nothing new. Chunk metadata: `document_id` (a column) and `heading_path`. Text with Markdown the splitter does not handle, or whose split would lose or change text, is refused before anything is embedded (FM-45).
@@ -71,7 +71,7 @@ Text that cannot be split (ADR-0029) or a rejection of the content by Gemini (an
 
 ## Maintenance
 
-The scheduler (`two_step_rag_app.scheduler`) runs one APScheduler timetable per scheduler queue, every `RECONCILE_INTERVAL_SECONDS` and `PURGE_EXPIRED_INTERVAL_SECONDS` (15 minutes by default). Slots are aligned on whole multiples of the interval since the Unix epoch, so any scheduler instance gives a slot the same idempotency key; each Job is also published at start for the current slot. A Job the broker does not confirm is logged and published again at the next slot (FM-51).
+The scheduler (`base_langchain_rag.scheduler`) runs one APScheduler timetable per scheduler queue, every `RECONCILE_INTERVAL_SECONDS` and `PURGE_EXPIRED_INTERVAL_SECONDS` (15 minutes by default). Slots are aligned on whole multiples of the interval since the Unix epoch, so any scheduler instance gives a slot the same idempotency key; each Job is also published at start for the current slot. A Job the broker does not confirm is logged and published again at the next slot (FM-51).
 
 The worker consumes the scheduler queues with prefetch 1 and handles a Job in one transaction:
 
@@ -164,7 +164,7 @@ flowchart LR
   val --> st[Supported / Unsupported / Not found]
 ```
 
-The graph (`two_step_rag_app.rag`, [ADR-0007](adr/0007-two-step-rag-with-langgraph.md)) is a LangGraph `StateGraph` with at most two LLM calls per Question:
+The graph (`base_langchain_rag.rag`, [ADR-0007](adr/0007-two-step-rag-with-langgraph.md)) is a LangGraph `StateGraph` with at most two LLM calls per Question:
 
 1. **rewrite** runs only when the Conversation has earlier turns. It sends the last three turns and the Question to the chat model and gets back a standalone query. It is tagged `nostream`, so its tokens never reach the user.
 2. **retrieve** runs hybrid search with the retrieval cutoff ([ADR-0030](adr/0030-retrieval-cutoff-on-similarity-or-keyword-match.md)): 20 candidates from the vector search and 20 from full-text search; a vector result passes if its cosine similarity is at least `RETRIEVAL_MIN_SIMILARITY` (0.60), every full-text result passes; reciprocal rank fusion orders them and at most `RETRIEVAL_TOP_K` (6) Chunks of `indexed` Documents are kept. If none is left, **abstain** answers "Not found in your documents." without calling the model.
@@ -179,7 +179,7 @@ The chat model is `CHAT_MODEL` (default `google_genai:gemini-3.5-flash-lite`), b
 
 ## Streaming
 
-Answers stream to the browser over the subset of the Agent Protocol that LangChain's `HttpAgentServerAdapter` uses ([ADR-0017](adr/0017-streaming-with-langchain-event-streaming.md)); the code is in `two_step_rag_app.streaming`. A thread is a Conversation with the same id, chosen by the client; the first Question creates it.
+Answers stream to the browser over the subset of the Agent Protocol that LangChain's `HttpAgentServerAdapter` uses ([ADR-0017](adr/0017-streaming-with-langchain-event-streaming.md)); the code is in `base_langchain_rag.streaming`. A thread is a Conversation with the same id, chosen by the client; the first Question creates it.
 
 | Route (under `/api`) | Purpose |
 |---|---|

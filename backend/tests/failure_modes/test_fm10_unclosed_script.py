@@ -2,7 +2,7 @@
 
 from fakes import library_api, upload
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 CONTENT = "# Notes\n\nIntro.\n\n<script>\nvar a = 1;\n\n## Later heading\n\nMore text.\n"
 

@@ -19,9 +19,9 @@ from testcontainers.community.postgres import PostgresContainer
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
-from two_step_rag_app.db.migrate import alembic_config
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import BrokerSettings, DatabaseSettings
+from base_langchain_rag.db.migrate import alembic_config
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import BrokerSettings, DatabaseSettings
 
 POSTGRES_IMAGE = "pgvector/pgvector:pg17"
 """The image of the compose `postgres` service."""
@@ -175,16 +175,16 @@ def rabbitmq() -> Iterator[BrokerSettings]:
         .with_env("RABBITMQ_PASSWORD", "test")
         .with_volume_mapping(
             RABBITMQ_CONFIGURATION / "entrypoint.sh",
-            "/etc/rabbitmq/two-step-rag-app-entrypoint.sh",
+            "/etc/rabbitmq/base-langchain-rag-entrypoint.sh",
         )
         .with_volume_mapping(
             RABBITMQ_CONFIGURATION / "definitions.json", "/etc/rabbitmq/definitions.json"
         )
         .with_volume_mapping(
             RABBITMQ_CONFIGURATION / "rabbitmq.conf",
-            "/etc/rabbitmq/conf.d/20-two-step-rag-app.conf",
+            "/etc/rabbitmq/conf.d/20-base-langchain-rag.conf",
         )
-        .with_kwargs(entrypoint=["bash", "/etc/rabbitmq/two-step-rag-app-entrypoint.sh"])
+        .with_kwargs(entrypoint=["bash", "/etc/rabbitmq/base-langchain-rag-entrypoint.sh"])
         .with_command("rabbitmq-server")
         .with_exposed_ports(5672)
         .waiting_for(LogMessageWaitStrategy("Server startup complete").with_startup_timeout(180))

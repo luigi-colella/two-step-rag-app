@@ -10,9 +10,9 @@ import pytest
 from brokers import unreachable_broker
 from fakes import FakeClock, FakeJobPublisher
 
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.messaging.rabbitmq import RabbitMQ
-from two_step_rag_app.scheduler.service import publish_job
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.messaging.rabbitmq import RabbitMQ
+from base_langchain_rag.scheduler.service import publish_job
 
 FIFTEEN_MINUTES = timedelta(minutes=15)
 

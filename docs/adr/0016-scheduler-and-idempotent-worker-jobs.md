@@ -47,7 +47,7 @@ Chosen option: "A dedicated `scheduler` service", because it is the robust and s
 * Ack only after commit; redelivery after a crash repeats state-based work safely.
 * Scheduler queues use RabbitMQ single-active-consumer and prefetch 1, so only one worker processes them at a time.
 * The worker skips messages whose `scheduled_at` is older than one interval.
-* Liveness: the worker updates a heartbeat file on every loop; the Docker healthcheck (`python -m two_step_rag_app.worker.healthcheck`) checks its age. No web server runs in the worker.
+* Liveness: the worker updates a heartbeat file on every loop; the Docker healthcheck (`python -m base_langchain_rag.worker.healthcheck`) checks its age. No web server runs in the worker.
 * The api's `/readyz` reports degraded when RabbitMQ consumers are missing or a job has not run for more than two intervals (from `job_runs`).
 
 **When to add jobs.** New periodic needs (data retention, external source sync, throttled re-indexing, quota-reset retries) become new scheduler queues and worker handlers.

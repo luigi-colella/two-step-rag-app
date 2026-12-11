@@ -1,4 +1,4 @@
-# The two-step-rag-app stack (ADR-0005). Services and queues: docs/architecture.md.
+# The base-langchain-rag stack (ADR-0005). Services and queues: docs/architecture.md.
 #
 #   cp .env.example .env     # set the passwords
 #   docker compose up -d --wait
@@ -6,27 +6,27 @@
 # compose.override.yaml adds development conveniences and is read automatically; on a server
 # run `docker compose -f compose.yaml up -d --wait` to leave it out.
 
-name: two-step-rag-app
+name: base-langchain-rag
 
 x-backend: &backend
   build:
     context: ./backend
-  image: two-step-rag-app/backend:${IMAGE_TAG:-local}
+  image: base-langchain-rag/backend:${IMAGE_TAG:-local}
   restart: unless-stopped
   init: true
 
 x-database-environment: &database-environment
   POSTGRES_HOST: postgres
   POSTGRES_PORT: "5432"
-  POSTGRES_DB: ${POSTGRES_DB:-two_step_rag_app}
-  POSTGRES_USER: ${POSTGRES_USER:-two_step_rag_app}
+  POSTGRES_DB: ${POSTGRES_DB:-base_langchain_rag}
+  POSTGRES_USER: ${POSTGRES_USER:-base_langchain_rag}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
 
 x-broker-environment: &broker-environment
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: "5672"
   RABBITMQ_VHOST: /
-  RABBITMQ_USER: ${RABBITMQ_USER:-two_step_rag_app}
+  RABBITMQ_USER: ${RABBITMQ_USER:-base_langchain_rag}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
   RABBITMQ_TIMEOUT_SECONDS: ${RABBITMQ_TIMEOUT_SECONDS:-}
 
@@ -47,7 +47,7 @@ services:
   caddy:
     build:
       context: ./frontend
-    image: two-step-rag-app/caddy:${IMAGE_TAG:-local}
+    image: base-langchain-rag/caddy:${IMAGE_TAG:-local}
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-80}:80"
@@ -68,7 +68,7 @@ services:
 
   api:
     <<: *backend
-    command: ["python", "-m", "two_step_rag_app.api"]
+    command: ["python", "-m", "base_langchain_rag.api"]
     environment:
       <<: [*database-environment, *broker-environment, *schedule-environment]
       # Only Caddy and the other services reach the api, and Caddy sets X-Forwarded-For to the
@@ -104,7 +104,7 @@ services:
 
   worker:
     <<: *backend
-    command: ["python", "-m", "two_step_rag_app.worker"]
+    command: ["python", "-m", "base_langchain_rag.worker"]
     environment:
       <<: [*database-environment, *broker-environment, *schedule-environment]
       DOCUMENTS_STUCK_AFTER_SECONDS: ${DOCUMENTS_STUCK_AFTER_SECONDS:-}
@@ -115,7 +115,7 @@ services:
       INGEST_MAX_ATTEMPTS: ${INGEST_MAX_ATTEMPTS:-}
       INGEST_TIMEOUT_SECONDS: ${INGEST_TIMEOUT_SECONDS:-}
     healthcheck:
-      test: ["CMD", "python", "-m", "two_step_rag_app.worker.healthcheck"]
+      test: ["CMD", "python", "-m", "base_langchain_rag.worker.healthcheck"]
       <<: *healthcheck-timing
     depends_on:
       migrate:
@@ -125,11 +125,11 @@ services:
 
   scheduler:
     <<: *backend
-    command: ["python", "-m", "two_step_rag_app.scheduler"]
+    command: ["python", "-m", "base_langchain_rag.scheduler"]
     environment:
       <<: [*broker-environment, *schedule-environment]
     healthcheck:
-      test: ["CMD", "python", "-m", "two_step_rag_app.scheduler.healthcheck"]
+      test: ["CMD", "python", "-m", "base_langchain_rag.scheduler.healthcheck"]
       <<: *healthcheck-timing
     depends_on:
       rabbitmq:
@@ -139,7 +139,7 @@ services:
     <<: *backend
     # One-shot: applies the Alembic migrations, then exits. The services that use the
     # database start only after it has completed successfully.
-    command: ["python", "-m", "two_step_rag_app.db.migrate"]
+    command: ["python", "-m", "base_langchain_rag.db.migrate"]
     restart: "no"
     environment:
       <<: *database-environment
@@ -151,8 +151,8 @@ services:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-two_step_rag_app}
-      POSTGRES_USER: ${POSTGRES_USER:-two_step_rag_app}
+      POSTGRES_DB: ${POSTGRES_DB:-base_langchain_rag}
+      POSTGRES_USER: ${POSTGRES_USER:-base_langchain_rag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -165,15 +165,15 @@ services:
     hostname: rabbitmq # the node name, and so its data directory, must stay the same
     restart: unless-stopped
     # entrypoint.sh writes the application user next to the topology, then starts RabbitMQ.
-    entrypoint: ["bash", "/etc/rabbitmq/two-step-rag-app-entrypoint.sh"]
+    entrypoint: ["bash", "/etc/rabbitmq/base-langchain-rag-entrypoint.sh"]
     command: ["rabbitmq-server"]
     environment:
-      RABBITMQ_USER: ${RABBITMQ_USER:-two_step_rag_app}
+      RABBITMQ_USER: ${RABBITMQ_USER:-base_langchain_rag}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
     volumes:
-      - ./infra/rabbitmq/entrypoint.sh:/etc/rabbitmq/two-step-rag-app-entrypoint.sh:ro
+      - ./infra/rabbitmq/entrypoint.sh:/etc/rabbitmq/base-langchain-rag-entrypoint.sh:ro
       - ./infra/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
-      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-two-step-rag-app.conf:ro
+      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-base-langchain-rag.conf:ro
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
       test:

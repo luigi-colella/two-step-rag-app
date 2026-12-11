@@ -17,10 +17,10 @@ from fakes import (
 )
 from google.genai.errors import ClientError
 
-from two_step_rag_app.ingestion.failures import EXHAUSTED_REASON
-from two_step_rag_app.messaging.jobs import IngestJob
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.ingestion.failures import EXHAUSTED_REASON
+from base_langchain_rag.messaging.jobs import IngestJob
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.settings import DatabaseSettings
 
 RATE_LIMITED = ClientError(429, {"error": {"code": 429, "message": "quota", "status": "x"}})
 

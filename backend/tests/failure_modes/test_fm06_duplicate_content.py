@@ -7,7 +7,7 @@ normalization form, whatever the file name (ADR-0012).
 import pytest
 from fakes import FakePublisher, library_api, upload
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 ORIGINAL = "---\ntitle: Café guide\n---\n# Café\n\nOpening hours.\n"
 

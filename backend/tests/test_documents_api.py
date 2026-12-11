@@ -13,7 +13,7 @@ from fakes import (
     upload,
 )
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 SCRIPT = "<script>alert(1)</script>\n"
 

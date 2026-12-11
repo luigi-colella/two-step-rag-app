@@ -1,4 +1,4 @@
-# two-step-rag-app
+# base-langchain-rag
 
 Ask questions in natural language about your Markdown documents. Upload files, chat with them, and get answers that always cite their sources and state whether they are supported by your documents.
 
@@ -100,7 +100,7 @@ uv run ruff format                     # format
 uv run pyright                         # type check (strict)
 ```
 
-Migrations live in `src/two_step_rag_app/db/migrations/`; the models in `src/two_step_rag_app/db/models.py` are their reference, and a test fails when the two differ. With the compose stack running (Postgres published on `localhost:5432` by the override):
+Migrations live in `src/base_langchain_rag/db/migrations/`; the models in `src/base_langchain_rag/db/models.py` are their reference, and a test fails when the two differ. With the compose stack running (Postgres published on `localhost:5432` by the override):
 
 ```bash
 uv run --env-file ../.env alembic upgrade head                               # apply

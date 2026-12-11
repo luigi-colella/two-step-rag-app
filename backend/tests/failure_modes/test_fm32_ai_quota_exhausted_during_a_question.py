@@ -21,11 +21,11 @@ from rag_fakes import (
 from sqlalchemy.ext.asyncio import create_async_engine
 from streams import question_input, run_events, threads_on
 
-from two_step_rag_app.api.errors import install_error_handlers
-from two_step_rag_app.rag.errors import AiQuotaExhaustedError
-from two_step_rag_app.rag.graph import build_rag_graph
-from two_step_rag_app.rag.retrieval import ChunkRetriever
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.api.errors import install_error_handlers
+from base_langchain_rag.rag.errors import AiQuotaExhaustedError
+from base_langchain_rag.rag.graph import build_rag_graph
+from base_langchain_rag.rag.retrieval import ChunkRetriever
+from base_langchain_rag.settings import DatabaseSettings
 
 MESSAGE = "The AI service quota is exhausted, try again later"
 

@@ -28,7 +28,7 @@ Chosen option: "One monorepo", because a single pull request can change the API 
 Layout:
 
 ```
-backend/    Python package two_step_rag_app (api, worker, scheduler, rag, ingestion, messaging, streaming, db)
+backend/    Python package base_langchain_rag (api, worker, scheduler, rag, ingestion, messaging, streaming, db)
 frontend/   React + TypeScript SPA
 evals/      evaluation corpus, dataset and evaluators
 infra/      Caddy and RabbitMQ configuration

@@ -4,10 +4,10 @@ from typing import Any
 
 from rag_fakes import MODEL_NAME, FakeRetriever, fake_graph, replying, retrieved
 
-from two_step_rag_app.db.models import AnswerStatus
-from two_step_rag_app.rag.citations import NOT_FOUND_MESSAGE
-from two_step_rag_app.rag.graph import ANSWER_EVENT, CitedChunk, GraphAnswer, RagInput
-from two_step_rag_app.rag.prompts import Turn
+from base_langchain_rag.db.models import AnswerStatus
+from base_langchain_rag.rag.citations import NOT_FOUND_MESSAGE
+from base_langchain_rag.rag.graph import ANSWER_EVENT, CitedChunk, GraphAnswer, RagInput
+from base_langchain_rag.rag.prompts import Turn
 
 HOURS = retrieved("The office opens at 9:00.")
 DAYS = retrieved("The office is closed on Sundays.", title="Calendar")

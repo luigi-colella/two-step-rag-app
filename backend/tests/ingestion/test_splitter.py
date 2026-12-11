@@ -5,13 +5,13 @@ from textwrap import dedent
 import pytest
 from langchain_core.documents import Document
 
-from two_step_rag_app.ingestion.markdown_support import (
+from base_langchain_rag.ingestion.markdown_support import (
     FENCED_CODE_BLOCK,
     UNREADABLE_TEXT,
     UnsupportedElement,
     UnsupportedMarkdownError,
 )
-from two_step_rag_app.ingestion.splitter import MarkdownSplitter
+from base_langchain_rag.ingestion.splitter import MarkdownSplitter
 
 
 def _split(text: str, chunk_size: int = 1500) -> list[Document]:

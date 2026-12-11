@@ -12,8 +12,8 @@ import pytest
 from fakes import FakeIndexer, FakeJobPublisher, ingest_body, ingest_handler
 from pydantic import SecretStr
 
-from two_step_rag_app.messaging.jobs import IngestJob
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.messaging.jobs import IngestJob
+from base_langchain_rag.settings import DatabaseSettings
 
 
 def _unreachable_database() -> DatabaseSettings:

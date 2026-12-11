@@ -30,7 +30,7 @@ decision-makers: project maintainer
 
 **Judge: `google_genai:gemini-3.5-flash`**, configurable with `EVAL_JUDGE_MODEL`, which must differ from `CHAT_MODEL`. A larger model of the same generation than the pipeline's default (`gemini-3.5-flash-lite`), using the same credential. A judge of another provider is the stronger guard against shared biases; it needs only a new value of `EVAL_JUDGE_MODEL` and the provider's package and key.
 
-**Runner: `langsmith.aevaluate` in `two_step_rag_app.evals`** (`python -m two_step_rag_app.evals`), which ADR-0026 allows as an alternative to the pytest suite:
+**Runner: `langsmith.aevaluate` in `base_langchain_rag.evals`** (`python -m base_langchain_rag.evals`), which ADR-0026 allows as an alternative to the pytest suite:
 
 * PostgreSQL with pgvector starts in a throwaway container (testcontainers) and is migrated to the latest revision; the corpus is uploaded through the Library and indexed with the worker's indexer, then each question is the first Question of a new Conversation, answered by the RAG graph.
 * Evaluators: deterministic (correct abstention, citation validity, retrieval hit, expected source cited, answer in English) and openevals judges (correctness, groundedness, helpfulness, retrieval relevance). A metric that does not apply to an Answer (groundedness of an Abstention) is skipped, not failed.

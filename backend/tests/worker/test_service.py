@@ -12,10 +12,10 @@ from fakes import api_settings, upload
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from pydantic import SecretStr
 
-from two_step_rag_app.api.app import create_app
-from two_step_rag_app.db.models import EMBEDDING_DIMENSIONS
-from two_step_rag_app.settings import BrokerSettings, DatabaseSettings, WorkerSettings
-from two_step_rag_app.worker.service import run_worker
+from base_langchain_rag.api.app import create_app
+from base_langchain_rag.db.models import EMBEDDING_DIMENSIONS
+from base_langchain_rag.settings import BrokerSettings, DatabaseSettings, WorkerSettings
+from base_langchain_rag.worker.service import run_worker
 
 
 def _worker_settings(

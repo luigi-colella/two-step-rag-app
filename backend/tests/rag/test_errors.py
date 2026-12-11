@@ -4,7 +4,7 @@ import pytest
 from google.genai.errors import ClientError, ServerError
 from langchain_google_genai.chat_models import GoogleRateLimitError
 
-from two_step_rag_app.rag.errors import is_quota_exhausted
+from base_langchain_rag.rag.errors import is_quota_exhausted
 
 
 def _client_error(code: int) -> ClientError:

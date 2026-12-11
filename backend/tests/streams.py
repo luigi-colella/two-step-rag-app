@@ -13,12 +13,12 @@ from fastapi import FastAPI
 from langsmith import Client
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from two_step_rag_app.rag.conversations import Conversations
-from two_step_rag_app.rag.graph import RagGraph
-from two_step_rag_app.settings import DatabaseSettings
-from two_step_rag_app.streaming.protocol import ProtocolEvent, Subscription
-from two_step_rag_app.streaming.store import RunStore
-from two_step_rag_app.streaming.threads import Threads
+from base_langchain_rag.rag.conversations import Conversations
+from base_langchain_rag.rag.graph import RagGraph
+from base_langchain_rag.settings import DatabaseSettings
+from base_langchain_rag.streaming.protocol import ProtocolEvent, Subscription
+from base_langchain_rag.streaming.store import RunStore
+from base_langchain_rag.streaming.threads import Threads
 
 WAIT_SECONDS = 10
 """How long a test waits for an event before it fails."""

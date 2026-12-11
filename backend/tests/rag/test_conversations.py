@@ -18,21 +18,21 @@ from rag_fakes import (
     retrieved,
 )
 
-from two_step_rag_app.db.models import AnswerStatus
-from two_step_rag_app.rag.citations import NOT_FOUND_MESSAGE
-from two_step_rag_app.rag.conversations import (
+from base_langchain_rag.db.models import AnswerStatus
+from base_langchain_rag.rag.citations import NOT_FOUND_MESSAGE
+from base_langchain_rag.rag.conversations import (
     HISTORY_TURNS,
     MAX_TITLE_LENGTH,
     conversation_title,
 )
-from two_step_rag_app.rag.errors import (
+from base_langchain_rag.rag.errors import (
     AiQuotaExhaustedError,
     ConversationDeletedError,
     ConversationNotFoundError,
 )
-from two_step_rag_app.rag.graph import CitedChunk, GraphAnswer
-from two_step_rag_app.rag.prompts import Turn
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.rag.graph import CitedChunk, GraphAnswer
+from base_langchain_rag.rag.prompts import Turn
+from base_langchain_rag.settings import DatabaseSettings
 
 
 async def _messages(

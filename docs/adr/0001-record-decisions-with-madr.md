@@ -8,7 +8,7 @@ decision-makers: project maintainer
 
 ## Context and Problem Statement
 
-two-step-rag-app is built by human developers and coding agents, often in separate sessions that share no memory. Both need to know which choices were made, why, and which alternatives were rejected, so that nobody "fixes" a deliberate decision or re-proposes a rejected option. How do we record decisions?
+base-langchain-rag is built by human developers and coding agents, often in separate sessions that share no memory. Both need to know which choices were made, why, and which alternatives were rejected, so that nobody "fixes" a deliberate decision or re-proposes a rejected option. How do we record decisions?
 
 ## Decision Drivers
 

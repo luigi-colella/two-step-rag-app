@@ -10,16 +10,16 @@ import pytest
 from brokers import consume_messages
 from fakes import FakeClock, FakeJobPublisher
 
-from two_step_rag_app.messaging.jobs import ScheduledJob
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.scheduler.service import (
+from base_langchain_rag.messaging.jobs import ScheduledJob
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.scheduler.service import (
     EPOCH,
     create_scheduler,
     publish_job,
     run_scheduler,
     slot_start,
 )
-from two_step_rag_app.settings import BrokerSettings, SchedulerSettings
+from base_langchain_rag.settings import BrokerSettings, SchedulerSettings
 
 FIFTEEN_MINUTES = timedelta(minutes=15)
 

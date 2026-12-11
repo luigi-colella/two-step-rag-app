@@ -27,7 +27,7 @@ The end-to-end tests run in a browser against the compose stack, locally and in 
 
 Chosen option: "A setting that makes the api and the worker use deterministic fake models", because it runs every scenario on every push with the real services, without credentials or quota.
 
-* `FAKE_AI_MODELS` (default `false`), read by the api and the worker. When `true`, both embed with LangChain's `DeterministicFakeEmbedding` (768 dimensions, vectors seeded by the text) and the api answers with `FakeChatModel` (`two_step_rag_app.fake_models`): the rewrite step gets the last Question back, the answer step gets a fixed Answer citing `[1]`, streamed word by word. Answers show the model name `fake-chat-model`.
+* `FAKE_AI_MODELS` (default `false`), read by the api and the worker. When `true`, both embed with LangChain's `DeterministicFakeEmbedding` (768 dimensions, vectors seeded by the text) and the api answers with `FakeChatModel` (`base_langchain_rag.fake_models`): the rewrite step gets the last Question back, the answer step gets a fixed Answer citing `[1]`, streamed word by word. Answers show the model name `fake-chat-model`.
 * Fake vectors of different texts are nearly orthogonal, so a Chunk passes the retrieval cutoff ([ADR-0030](0030-retrieval-cutoff-on-similarity-or-keyword-match.md)) only by full-text match: a Question whose words are all in a Chunk gets a Supported Answer, any other one is Not found by the cutoff. Tests choose their Questions accordingly.
 * Everything else is real: the RAG graph, citation validation, storage, streaming, the worker's ingestion.
 * Each service logs a warning at start when the setting is on. Only the CI end-to-end job sets it; compose passes it through, empty by default.

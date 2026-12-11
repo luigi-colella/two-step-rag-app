@@ -4,7 +4,7 @@ A paragraph written on one line has no line break to cut at, so the cut can fall
 of a sentence.
 """
 
-from two_step_rag_app.ingestion.splitter import CHUNK_SIZE, MarkdownSplitter
+from base_langchain_rag.ingestion.splitter import CHUNK_SIZE, MarkdownSplitter
 
 
 def test_a_one_line_paragraph_is_cut_inside_a_sentence() -> None:

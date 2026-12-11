@@ -4,7 +4,7 @@ import pytest
 from fakes import execute
 from rag_fakes import FakeRetriever, conversations_on, fake_graph, replying, retrieved
 
-from two_step_rag_app.settings import DatabaseSettings
+from base_langchain_rag.settings import DatabaseSettings
 
 
 @pytest.mark.parametrize(

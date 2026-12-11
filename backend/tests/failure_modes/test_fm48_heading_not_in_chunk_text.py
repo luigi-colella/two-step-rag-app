@@ -3,7 +3,7 @@
 The text is what gets embedded, so the embedding does not see the headings above the Chunk.
 """
 
-from two_step_rag_app.ingestion.splitter import MarkdownSplitter
+from base_langchain_rag.ingestion.splitter import MarkdownSplitter
 
 
 def test_the_heading_is_only_in_the_metadata() -> None:

@@ -2,7 +2,7 @@
 
 import pytest
 
-from two_step_rag_app.library.scripts import ScriptElement, remove_scripts
+from base_langchain_rag.library.scripts import ScriptElement, remove_scripts
 
 
 def _elements(text: str) -> list[tuple[int, int, bool]]:

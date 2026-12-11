@@ -11,12 +11,12 @@ from fakes import document_state, execute, ingest_body, ingest_handler, insert_d
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from two_step_rag_app.db.models import EMBEDDING_DIMENSIONS
-from two_step_rag_app.ingestion.indexer import Indexer
-from two_step_rag_app.messaging.consumer import consume
-from two_step_rag_app.messaging.queues import Queue
-from two_step_rag_app.messaging.rabbitmq import RabbitMQ
-from two_step_rag_app.settings import BrokerSettings, DatabaseSettings
+from base_langchain_rag.db.models import EMBEDDING_DIMENSIONS
+from base_langchain_rag.ingestion.indexer import Indexer
+from base_langchain_rag.messaging.consumer import consume
+from base_langchain_rag.messaging.queues import Queue
+from base_langchain_rag.messaging.rabbitmq import RabbitMQ
+from base_langchain_rag.settings import BrokerSettings, DatabaseSettings
 
 GUIDE = "# Guide\n\nFirst part.\n\n## More\n\nSecond part."
 
